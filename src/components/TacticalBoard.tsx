@@ -129,11 +129,11 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
   ) => {
     if (!selectedPlayer) return null;
     return (
-      <div className="bg-[#0b0c10] border border-white/[0.07] rounded-2xl p-3">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2 pb-1.5 border-b border-white/[0.06]">
+      <div className="space-y-1">
+        <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400 pb-1 border-b border-white/[0.07]">
           {categoryTitle}
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-0.5">
           {keys.map((key) => {
             const val = selectedPlayer.attributes[key];
             const isKey = selectedRole.keyAttributes.includes(key);
@@ -142,17 +142,15 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
             return (
               <div
                 key={key}
-                className={`flex items-center justify-between gap-1 px-2 py-1 rounded-lg text-[11px] transition-colors ${
+                className={`flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-md text-[11px] transition-colors ${
                   isKey
-                    ? 'bg-[#b5ff00]/15 border border-[#b5ff00]/50 text-white font-semibold'
+                    ? 'bg-[#b5ff00]/14 text-white font-semibold'
                     : isSecondary
-                    ? 'bg-white/[0.06] border border-white/20 text-zinc-200 font-medium'
-                    : 'text-zinc-400 border border-transparent'
+                    ? 'bg-white/[0.04] text-zinc-200 font-medium'
+                    : 'text-zinc-400'
                 }`}
               >
-                <span className="whitespace-nowrap">
-                  {ATTRIBUTE_LABELS[key]}
-                </span>
+                <span className="truncate">{ATTRIBUTE_LABELS[key]}</span>
                 <span
                   className={`font-mono tabular-nums shrink-0 ${
                     isKey
@@ -173,22 +171,16 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Header + Formation Segmented Pills */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-2 border-b border-white/[0.07]">
-        <div>
-          <span className="block text-xs sm:text-sm font-normal text-zinc-400 tracking-wide">
-            Esquema tático, funções individuais e sinergia por setor
-          </span>
-          <h2 className="font-display text-3xl sm:text-5xl font-extrabold uppercase tracking-tight text-white leading-[0.95] mt-0.5">
-            TÁTICAS
-          </h2>
-        </div>
+    <div data-testid="tactical-board" className="space-y-4">
+      {/* Compact Header + Formation Selector */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-2.5 border-b border-white/[0.07]">
+        <h2 className="font-display text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-white leading-none">
+          TÁTICAS
+        </h2>
 
-        {/* Formation Pill Selector (4-3-3, 4-2-3-1, 4-4-2, 3-5-2) + Best XI + Mobile Instructions Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex items-center gap-1 bg-[#151821] p-1.5 rounded-full border border-white/[0.07]"
+            className="flex items-center gap-1 bg-[#14171f] p-1 rounded-xl border border-white/[0.08]"
             role="group"
             aria-label="Selecionar Esquema Tático"
           >
@@ -197,9 +189,9 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                 <button
                   key={fmt}
                   onClick={() => onChangeFormation(fmt)}
-                  className={`px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-mono font-bold transition-colors whitespace-nowrap ${
+                  className={`h-8 px-3 rounded-lg text-xs font-mono font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     formation === fmt
-                      ? 'bg-[#b5ff00] text-[#090a0f] shadow-sm'
+                      ? 'bg-[#b5ff00] text-[#090a0f]'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -213,7 +205,7 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
             <button
               type="button"
               onClick={onAutoPickBestXI}
-              className="px-4 py-2 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] active:scale-95 text-[#090a0f] transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm"
+              className="h-9 px-3.5 rounded-xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] active:scale-[0.98] text-[#090a0f] transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               Melhor Escalação
@@ -223,11 +215,11 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
           <button
             type="button"
             onClick={() => setShowMobileInstructions((v) => !v)}
-            className="lg:hidden px-3.5 py-2 rounded-full text-xs font-bold bg-[#151821] text-zinc-200 border border-white/10 transition-colors whitespace-nowrap"
+            className="lg:hidden h-9 px-3 rounded-xl text-xs font-bold bg-[#14171f] text-zinc-200 border border-white/[0.09] transition-colors whitespace-nowrap cursor-pointer"
           >
             {showMobileInstructions
-              ? 'Ocultar Instruções ▲'
-              : `Instruções (${instructions.mentality}) ▼`}
+              ? 'Ocultar Instruções'
+              : `Instruções (${instructions.mentality})`}
           </button>
         </div>
       </div>
@@ -324,46 +316,46 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
           </div>
         </div>
 
-        {/* Dynamic Tactical Synergy & Sector Ratings */}
-        <div className="lg:col-span-4 bg-[#14171f] border border-white/[0.07] rounded-[24px] p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-white uppercase font-display tracking-wide">
-              Avaliação Coletiva ({formation})
+        {/* Dynamic Tactical Synergy & Flat Sector Ratings */}
+        <div className="lg:col-span-4 bg-[#14171f] border border-white/[0.08] rounded-2xl p-3.5 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-white uppercase font-display tracking-wide">
+              Setores ({formation})
             </span>
-            <span className="text-xs font-mono tabular-nums text-[#b5ff00] font-bold">
-              Sinergia: {teamRatings.synergy}%
+            <span className="font-mono tabular-nums text-[#b5ff00] font-bold">
+              Sinergia {teamRatings.synergy}%
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="bg-[#0b0c10] border border-white/[0.06] rounded-2xl p-2.5 text-center">
+          <div className="grid grid-cols-3 divide-x divide-white/[0.07] border border-white/[0.07] rounded-xl bg-[#0b0c10]/50 py-2 text-center">
+            <div className="px-2">
               <div className="text-[10px] text-zinc-400 uppercase font-mono">
                 Ataque
               </div>
-              <div className="font-display text-2xl font-extrabold tabular-nums text-[#b5ff00] leading-tight">
+              <div className="font-display text-xl font-extrabold tabular-nums text-[#b5ff00] leading-tight">
                 {teamRatings.attack.toFixed(1)}
               </div>
             </div>
-            <div className="bg-[#0b0c10] border border-white/[0.06] rounded-2xl p-2.5 text-center">
+            <div className="px-2">
               <div className="text-[10px] text-zinc-400 uppercase font-mono">
                 Meio
               </div>
-              <div className="font-display text-2xl font-extrabold tabular-nums text-white leading-tight">
+              <div className="font-display text-xl font-extrabold tabular-nums text-white leading-tight">
                 {teamRatings.midfield.toFixed(1)}
               </div>
             </div>
-            <div className="bg-[#0b0c10] border border-white/[0.06] rounded-2xl p-2.5 text-center">
+            <div className="px-2">
               <div className="text-[10px] text-zinc-400 uppercase font-mono">
                 Defesa
               </div>
-              <div className="font-display text-2xl font-extrabold tabular-nums text-[#d9ff7a] leading-tight">
+              <div className="font-display text-xl font-extrabold tabular-nums text-[#d9ff7a] leading-tight">
                 {teamRatings.defense.toFixed(1)}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-zinc-400 mt-2.5 pt-2 border-t border-white/[0.06]">
-            <span>Estilo de Passe:</span>
+          <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-1.5 border-t border-white/[0.06]">
+            <span>Passe</span>
             <div className="flex items-center gap-1">
               {(
                 [
@@ -380,7 +372,7 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                       passingStyle: style,
                     })
                   }
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
+                  className={`h-6 px-2.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
                     instructions.passingStyle === style
                       ? 'bg-[#b5ff00] text-[#090a0f]'
                       : 'bg-[#0b0c10] text-zinc-400 hover:text-white'
@@ -394,29 +386,22 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
         </div>
       </div>
 
-      {/* Main Split: Dark Obsidian Pitch with Jersey Icons (Left 7 cols) + Role/Duty & Key Attribute Inspector (Right 5 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left: Interactive 2D Tactical Pitch (Reference Screen 3 exact visual style) */}
-        <div className="xl:col-span-7 bg-[#14171f] border border-white/[0.07] rounded-[28px] p-4 sm:p-5 flex flex-col justify-between space-y-4">
+      {/* Main Split: Dark Obsidian Pitch (Left 7 cols) + Role/Duty & Key Attribute Inspector (Right 5 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Left: Interactive 2D Tactical Pitch */}
+        <div className="xl:col-span-7 bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] p-3.5 sm:p-4 flex flex-col justify-between space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-display text-xl font-extrabold uppercase tracking-tight text-white">
-                Prancheta Tática 2D — Arraste ou Clique nas Camisas
+            <div className="flex items-baseline gap-2 min-w-0">
+              <h3 className="font-display text-base sm:text-lg font-extrabold uppercase tracking-tight text-white">
+                Campo Tático
               </h3>
-              <p className="text-xs text-zinc-400">
-                Direção de ataque: Esquerda → Direita · Linha Defensiva:{' '}
-                <strong className="text-[#b5ff00]">
-                  {instructions.defensiveLine}
-                </strong>
-              </p>
+              <span className="text-[11px] font-mono text-zinc-400 truncate">
+                Linha {instructions.defensiveLine} · Arraste para trocar
+              </span>
             </div>
-            <div className="flex items-center gap-3 text-[11px] font-mono">
-              <span className="text-[#b5ff00] font-bold">
-                ■ Camisa Lima (Atacar / Apoiar)
-              </span>
-              <span className="text-white font-bold">
-                ■ Camisa Branca (Defender)
-              </span>
+            <div className="flex items-center gap-2.5 text-[10px] font-mono">
+              <span className="text-[#b5ff00] font-bold">■ Atacar/Apoiar</span>
+              <span className="text-zinc-300 font-bold">■ Defender</span>
             </div>
           </div>
 
@@ -842,13 +827,13 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
           </div>
         </div>
 
-        {/* Right: Selected Player Role, Duty & Highlighted Key Attributes (5 cols) */}
-        <div className="xl:col-span-5 bg-[#14171f] border border-white/[0.07] rounded-[28px] p-5 flex flex-col justify-between space-y-4">
+        {/* Right: Flattened Role, Duty & Key Attributes Inspector (5 cols) */}
+        <div className="xl:col-span-5 bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] p-4 sm:p-5 flex flex-col justify-between space-y-4">
           {selectedPlayer && (
             <div className="space-y-4">
-              {/* Player Header with Jersey, OVR/POS Tile, Name & Age */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-white/[0.07]">
-                <div className="flex items-center gap-3 min-w-0">
+              {/* Player Header */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-white/[0.07]">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <PlayerJersey
                     number={selectedPlayer.number}
                     variant={
@@ -856,7 +841,7 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                         ? 'white'
                         : 'lime'
                     }
-                    size="md"
+                    size="sm"
                   />
                   <PlayerOvrBadge
                     ovr={calculatePlayerOverall(
@@ -864,18 +849,18 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                       selectedPlayer.position
                     )}
                     position={selectedPlayer.position}
-                    size="md"
+                    size="sm"
                   />
                   <div className="min-w-0">
-                    <h3 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-white truncate leading-none">
+                    <h3 className="font-display text-lg sm:text-xl font-extrabold uppercase tracking-tight text-white truncate leading-none">
                       {selectedPlayer.name}
                     </h3>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400 mt-1 font-mono tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-zinc-400 mt-1 font-mono tabular-nums">
                       <span className="text-white font-bold">
-                        {selectedPlayer.age} anos
+                        {selectedPlayer.age}a
                       </span>
                       <span>·</span>
-                      <span>Vaga {selectedSlot.label}</span>
+                      <span>{selectedSlot.label}</span>
                       <span>·</span>
                       <span>
                         Fís{' '}
@@ -893,22 +878,22 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
 
                 <button
                   onClick={() => onInspectPlayer(selectedPlayer)}
-                  className="px-3.5 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-xs font-bold text-white transition-colors flex items-center gap-1.5 shrink-0"
+                  className="h-8 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] text-xs font-bold text-white transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5 text-[#b5ff00]" />
-                  Ficha Completa
+                  Ficha
                 </button>
               </div>
 
-              {/* Role & Duty Selector */}
-              <div className="bg-[#0b0c10] border border-white/[0.07] rounded-2xl p-4 space-y-3">
-                <div className="grid grid-cols-1 gap-3">
+              {/* Flat Role & Duty Selector */}
+              <div className="space-y-2.5 pb-3.5 border-b border-white/[0.07]">
+                <div className="grid grid-cols-1 gap-2.5">
                   <div>
                     <label
                       htmlFor="tactical-role-select"
-                      className="block text-[11px] font-medium text-zinc-400 mb-1.5"
+                      className="block text-[11px] font-medium text-zinc-400 mb-1"
                     >
-                      Função Individual (Role)
+                      Função ({selectedRole.shortCode})
                     </label>
                     <select
                       id="tactical-role-select"
@@ -926,7 +911,7 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                           nextDuty
                         );
                       }}
-                      className="w-full bg-[#14171f] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
+                      className="w-full bg-[#0b0c10] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
                     >
                       {TACTICAL_ROLES.map((r) => (
                         <option key={r.id} value={r.id}>
@@ -937,10 +922,10 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-medium text-zinc-400 mb-1.5">
-                      Tarefa Tática (Duty)
+                    <span className="block text-[11px] font-medium text-zinc-400 mb-1">
+                      Tarefa
                     </span>
-                    <div className="flex items-center gap-1 bg-[#14171f] p-1 rounded-full border border-white/[0.07]">
+                    <div className="flex items-center gap-1 bg-[#0b0c10] p-1 rounded-xl border border-white/[0.07]">
                       {(
                         ['Defender', 'Apoiar', 'Atacar'] as TacticalDuty[]
                       ).map((duty) => {
@@ -958,7 +943,7 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                                 duty
                               )
                             }
-                            className={`flex-1 py-1.5 px-2 rounded-full text-xs font-bold transition-colors whitespace-nowrap ${
+                            className={`flex-1 h-7 px-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                               active
                                 ? 'bg-[#b5ff00] text-[#090a0f]'
                                 : allowed
@@ -974,35 +959,29 @@ export const TacticalBoard: React.FC<TacticalBoardProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between text-xs">
-                  <span className="text-white font-semibold">
-                    {selectedRole.name} — {selectedPlayer.assignedDuty}
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-zinc-300 truncate">
+                    {selectedRole.name} · {selectedPlayer.assignedDuty}
                   </span>
-                  <span className="font-mono tabular-nums text-[#b5ff00] font-bold">
-                    Adequação: {suitability.score}% (Média{' '}
-                    {suitability.avgAttribute})
+                  <span className="font-mono tabular-nums text-[#b5ff00] font-bold shrink-0">
+                    Adeq. {suitability.score}%
                   </span>
                 </div>
-                <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  {selectedRole.description}
-                </p>
               </div>
 
-              {/* Highlighted 18 Attributes for the Selected Role */}
-              <div className="space-y-2.5">
+              {/* Flat 3-Column Highlighted Attributes */}
+              <div className="space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="text-zinc-300 font-semibold">
-                    Atributos Exigidos para {selectedRole.name}:
+                    Atributos da Função
                   </span>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5 text-[10px] font-mono">
                     <span className="text-[#b5ff00] font-bold">■ Chave</span>
-                    <span className="text-white font-semibold">
-                      ■ Secundário
-                    </span>
+                    <span className="text-white font-semibold">■ Apoio</span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {renderHighlightedAttributeCategory(
                     'Técnicos',
                     TECHNICAL_KEYS

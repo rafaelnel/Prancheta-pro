@@ -1332,4 +1332,54 @@ test('Full Continuous Season Rollover transitions 2026 -> 2027, executes 4 up / 
   assert.equal(afterFirstPlayer.seasonStats.matches, 0);
 });
 
+test('Post-match telemetry records detailed shotLog coordinates/zones and individual playerPerformances ratings', () => {
+  const schedule = generateLeagueSchedule(USER_CLUB_ID, 'A');
+  const r1UserMatch = schedule.find((f) => f.roundNumber === 1 && f.isUserMatch)!;
+  const homeClub = INITIAL_CLUBS.find((c) => c.id === r1UserMatch.homeClubId)!;
+  const awayClub = INITIAL_CLUBS.find((c) => c.id === r1UserMatch.awayClubId)!;
+
+  let match = createInitialMatchState(
+    1,
+    r1UserMatch,
+    homeClub,
+    awayClub,
+    INITIAL_USER_SQUAD,
+    USER_CLUB_ID
+  );
+
+  let seed = 1337;
+  const rng = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  match.phase = 'FIRST_HALF';
+  match.isRunning = true;
+  while (match.phase !== 'FULL_TIME') {
+    if (match.phase === 'HALF_TIME') {
+      match.phase = 'SECOND_HALF';
+      match.isRunning = true;
+    }
+    match = stepMatchMinute(match, homeClub, awayClub, INITIAL_USER_SQUAD, rng);
+  }
+
+  const shots = match.shotLog || [];
+  assert.equal(shots.length, match.homeShots + match.awayShots);
+  assert.ok(shots.length > 0, 'Expected recorded shots in shotLog');
+  for (const s of shots) {
+    assert.ok(s.x >= 0 && s.x <= 100 && s.y >= 0 && s.y <= 100);
+    assert.ok(['GOL', 'DEFESA', 'TRAVE', 'FORA'].includes(s.outcome));
+    assert.ok(['PEQUENA_AREA', 'AREA', 'FORA_DA_AREA'].includes(s.zone));
+  }
+
+  const perfs = Object.values(match.playerPerformances || {});
+  assert.equal(perfs.length, 22);
+  for (const p of perfs) {
+    assert.ok(p.rating >= 4.5 && p.rating <= 10.0, `Rating ${p.rating} out of bounds for ${p.name}`);
+    assert.equal(p.minutesPlayed, 90);
+  }
+  const totalLoggedGoals = perfs.reduce((acc, p) => acc + p.goals, 0);
+  assert.equal(totalLoggedGoals, match.homeGoals + match.awayGoals);
+});
+
 

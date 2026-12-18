@@ -1,20 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
   FastForward,
   RefreshCw,
-  Trophy,
-  ArrowRight,
-  ArrowLeft,
   UserCheck,
-  CheckCircle2,
-  Eye,
   Sparkles,
-  Zap,
-  ShieldAlert,
   History,
-  Swords,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   Club,
@@ -35,6 +29,12 @@ import {
   PlayerJersey,
   PlayerOvrBadge,
 } from './PlayerJersey';
+import {
+  ActiveGoalCelebration,
+  MatchGoalCelebrationOverlay,
+  MatchPitchGoalEffects,
+} from './MatchGoalCelebration';
+import { PostMatchReport } from './PostMatchReport';
 
 interface MatchEngineViewProps {
   match: LiveMatchState;
@@ -78,10 +78,137 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
   const [showSubsPanel, setShowSubsPanel] = useState(true);
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const [showAllH2H, setShowAllH2H] = useState(false);
+  const [isEmptyH2HExpanded, setIsEmptyH2HExpanded] = useState(false);
+  const [goalCelebration, setGoalCelebration] =
+    useState<ActiveGoalCelebration | null>(null);
+  const [pitchShakeActive, setPitchShakeActive] = useState(false);
+
+  const seenGoalIdsRef = useRef<Set<string>>(
+    new Set(
+      match.events.filter((e) => e.type === 'GOL').map((e) => e.id)
+    )
+  );
+  const lastFixtureIdRef = useRef<string>(match.fixtureId);
+  const prevMinuteRef = useRef<number>(match.minute);
+  const exitTimerRef = useRef<number | null>(null);
+  const clearTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+
+  const clearGoalTimers = () => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    if (clearTimerRef.current !== null) {
+      window.clearTimeout(clearTimerRef.current);
+      clearTimerRef.current = null;
+    }
+    if (shakeTimerRef.current !== null) {
+      window.clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearGoalTimers();
+  }, []);
 
   useEffect(() => {
     setShowAllH2H(false);
+    setIsEmptyH2HExpanded(false);
   }, [match.fixtureId]);
+
+  useEffect(() => {
+    if (lastFixtureIdRef.current !== match.fixtureId) {
+      lastFixtureIdRef.current = match.fixtureId;
+      seenGoalIdsRef.current = new Set(
+        match.events.filter((e) => e.type === 'GOL').map((e) => e.id)
+      );
+      prevMinuteRef.current = match.minute;
+      clearGoalTimers();
+      setGoalCelebration(null);
+      setPitchShakeActive(false);
+      return;
+    }
+
+    const goalEvents = match.events.filter((e) => e.type === 'GOL');
+    const newGoals = goalEvents.filter(
+      (e) => !seenGoalIdsRef.current.has(e.id)
+    );
+    for (const evt of newGoals) {
+      seenGoalIdsRef.current.add(evt.id);
+    }
+
+    const minuteJump = Math.abs(match.minute - prevMinuteRef.current);
+    prevMinuteRef.current = match.minute;
+
+    const isBulkInstantFinish =
+      match.phase === 'FULL_TIME' && (minuteJump > 3 || newGoals.length > 1);
+
+    if (newGoals.length === 0 || isBulkInstantFinish) return;
+
+    const latestGoal = newGoals[0];
+    const goalTeam: 'HOME' | 'AWAY' =
+      latestGoal.team === 'AWAY' ? 'AWAY' : 'HOME';
+    const isUserGoal =
+      (goalTeam === 'HOME' && match.isUserHome) ||
+      (goalTeam === 'AWAY' && !match.isUserHome);
+    const scoringClub = goalTeam === 'HOME' ? homeClub : awayClub;
+
+    clearGoalTimers();
+    setPitchShakeActive(false);
+    // Re-trigger micro-shake on next frame if consecutive goals occur
+    window.requestAnimationFrame(() => {
+      setPitchShakeActive(true);
+    });
+    shakeTimerRef.current = window.setTimeout(() => {
+      setPitchShakeActive(false);
+      shakeTimerRef.current = null;
+    }, 460);
+
+    setGoalCelebration({
+      eventId: latestGoal.id,
+      team: goalTeam,
+      isUserGoal,
+      scoringClub,
+      scorerName: latestGoal.scorerName || match.ballCarrierName || scoringClub.shortName,
+      assistName: latestGoal.assistName,
+      minute: latestGoal.minute,
+      homeGoals: match.homeGoals,
+      awayGoals: match.awayGoals,
+      xGAdded: latestGoal.xGAdded,
+      isExiting: false,
+    });
+
+    const visibleMs = match.speed === 4 ? 1750 : match.speed === 2 ? 2300 : 2700;
+    exitTimerRef.current = window.setTimeout(() => {
+      setGoalCelebration((prev) =>
+        prev && prev.eventId === latestGoal.id
+          ? { ...prev, isExiting: true }
+          : prev
+      );
+      exitTimerRef.current = null;
+    }, visibleMs);
+
+    clearTimerRef.current = window.setTimeout(() => {
+      setGoalCelebration((prev) =>
+        prev && prev.eventId === latestGoal.id ? null : prev
+      );
+      clearTimerRef.current = null;
+    }, visibleMs + 300);
+  }, [
+    match.fixtureId,
+    match.events,
+    match.minute,
+    match.phase,
+    match.homeGoals,
+    match.awayGoals,
+    match.isUserHome,
+    match.speed,
+    match.ballCarrierName,
+    homeClub,
+    awayClub,
+  ]);
 
   const suggestions = useMemo(
     () => generateSubstitutionSuggestions(squad, match),
@@ -268,179 +395,134 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Exclusive Match Moment Context Bar */}
-      <div className="bg-[#11141c] border border-white/10 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          {match.phase === 'PRE_MATCH' && onExitPreMatch ? (
-            <button
-              type="button"
-              onClick={onExitPreMatch}
-              className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#0b0c10] hover:bg-white/[0.08] text-zinc-200 border border-white/10 transition-colors flex items-center gap-1.5"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#b5ff00]" />
-              <span>Voltar à Preparação (Gestão & Táticas)</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 text-xs text-zinc-300 font-medium">
-              <ShieldAlert className="w-4 h-4 text-[#b5ff00] shrink-0" />
-              <span>
-                Modo Exclusivo de Partida — Configurações externas bloqueadas até o apito final
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-          <span className="text-[#b5ff00] font-bold">
-            {match.competitionLabel || `${match.roundNumber}ª Rodada`}
-          </span>
-          <span>·</span>
-          <span>{homeClub.stadium}</span>
-        </div>
-      </div>
-
-      {/* Pre-Match Exclusive Mode Decision Banner (Watch Live 2D vs Fast Simulate) */}
-      {match.phase === 'PRE_MATCH' && (
-        <div className="bg-gradient-to-r from-[#171c26] via-[#14171f] to-[#192212] border border-[#b5ff00]/35 rounded-[28px] p-5 sm:p-6 shadow-2xl">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[#b5ff00]">
-                <Zap className="w-3.5 h-3.5" />
-                <span>Momento Exclusivo de Partida · Escolha Como Jogar</span>
-              </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-white">
-                {homeClub.shortName} vs {awayClub.shortName} pronto para o apito inicial
-              </h2>
-              <p className="text-xs text-zinc-300 max-w-2xl">
-                Acompanhe a transmissão tática 2D em tempo real com controle de mentalidade e sugestões de substituições ao vivo, ou execute a simulação rápida para obter o resultado imediato dos 90 minutos.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={onStartOrResume}
-                className="px-5 py-3 rounded-2xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-2 shadow-lg"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>Assistir Partida 2D ao Vivo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onInstantFinishMatch}
-                className="px-5 py-3 rounded-2xl text-xs font-extrabold bg-white hover:bg-zinc-200 text-[#090a0f] transition-colors flex items-center gap-2 shadow-lg"
-              >
-                <FastForward className="w-4 h-4" />
-                <span>Simulação Rápida (Resultado 90&apos;)</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Live Scoreboard Hero Banner */}
-      <div className="bg-[#14171f] border border-white/[0.08] rounded-[28px] p-4 sm:p-6 shadow-2xl space-y-5">
-        {/* Top Row: Spectators Counter + Live Lime Status Pill + Speed & Sim Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 text-xs font-mono tabular-nums text-zinc-300 bg-[#0b0c10] px-3 py-1.5 rounded-full border border-white/[0.07]">
-              <Eye className="w-3.5 h-3.5 text-[#b5ff00]" />
-              <span>41.2k</span>
-            </div>
-
-            <div className="px-3.5 py-1.5 rounded-full bg-[#b5ff00] text-[#090a0f] text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+    <div className="space-y-4">
+      {/* Clean Live Scoreboard HUD */}
+      <div
+        data-testid="match-scoreboard"
+        className={`bg-[#14171f] border rounded-2xl sm:rounded-[24px] p-4 sm:p-5 space-y-4 transition-[border-color,box-shadow] duration-300 ${
+          goalCelebration && !goalCelebration.isExiting
+            ? goalCelebration.isUserGoal
+              ? 'border-[#b5ff00]/80 shadow-[0_0_36px_rgba(181,255,0,0.18)]'
+              : 'border-rose-500/70 shadow-[0_0_32px_rgba(244,63,94,0.16)]'
+            : 'border-white/[0.08]'
+        }`}
+      >
+        {/* Top Row: Live Status + Single Clear Action Pair */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-white/[0.07]">
+          <div className="px-3 py-1 rounded-lg bg-[#b5ff00] text-[#090a0f] text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 tabular-nums">
+            {match.isRunning && (
               <span className="w-2 h-2 rounded-full bg-rose-600 inline-block" />
-              <span>
-                {match.phase === 'PRE_MATCH'
-                  ? "PRÉ-JOGO · 0'"
-                  : match.phase === 'HALF_TIME'
-                  ? "INTERVALO · 45'"
-                  : match.phase === 'FULL_TIME'
-                  ? "ENCERRADO · 90'"
-                  : `AO VIVO · ${match.minute}'`}
-              </span>
-            </div>
+            )}
+            <span>
+              {match.phase === 'PRE_MATCH'
+                ? "PRÉ-JOGO · 0'"
+                : match.phase === 'HALF_TIME'
+                ? "INTERVALO · 45'"
+                : match.phase === 'FULL_TIME'
+                ? "ENCERRADO · 90'"
+                : `AO VIVO · ${match.minute}'`}
+            </span>
           </div>
 
-          {/* Speed & Simulation Controls */}
+          {/* Match Controls (Single Clear Pair in Pre-Match, Speed + Controls Live) */}
           <div className="flex flex-wrap items-center gap-2">
             {match.phase !== 'FULL_TIME' && (
               <>
                 {match.isRunning ? (
                   <button
+                    type="button"
                     onClick={onPause}
-                    className="px-4 py-2 rounded-full text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#090a0f] transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                    className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#090a0f] transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <Pause className="w-3.5 h-3.5 fill-current" />
-                    Pausar
+                    <span>Pausar</span>
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={onStartOrResume}
                     data-start="true"
-                    className="px-4 py-2 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1.5 whitespace-nowrap shadow-md"
+                    data-testid="match-start-2d-btn"
+                    className="h-9 px-4 rounded-xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1.5 whitespace-nowrap shadow-sm cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    {match.phase === 'PRE_MATCH'
-                      ? 'Iniciar Partida'
-                      : match.phase === 'HALF_TIME'
-                      ? 'Iniciar 2º Tempo'
-                      : 'Retomar'}
+                    <span>
+                      {match.phase === 'PRE_MATCH'
+                        ? 'Iniciar 2D'
+                        : match.phase === 'HALF_TIME'
+                        ? 'Iniciar 2º Tempo'
+                        : 'Retomar'}
+                    </span>
                   </button>
                 )}
 
-                {/* 1x, 2x, 4x Speed Selector */}
-                <div
-                  className="flex items-center bg-[#0b0c10] border border-white/[0.08] rounded-full p-1"
-                  role="group"
-                  aria-label="Velocidade da partida"
-                >
-                  {([1, 2, 4] as const).map((spd) => (
-                    <button
-                      key={spd}
-                      onClick={() => onSetSpeed(spd)}
-                      className={`px-3 py-1 rounded-full text-xs font-mono font-bold transition-colors ${
-                        match.speed === spd
-                          ? 'bg-[#b5ff00] text-[#090a0f]'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      {spd}x
-                    </button>
-                  ))}
-                </div>
-
                 <button
+                  type="button"
                   onClick={onInstantFinishMatch}
-                  className="px-3.5 py-2 rounded-full text-xs font-semibold bg-[#0b0c10] hover:bg-white/[0.08] text-zinc-200 border border-white/10 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                  data-testid="match-sim-90-btn"
+                  className={`h-9 px-3.5 rounded-xl text-xs font-extrabold transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    match.phase === 'PRE_MATCH'
+                      ? 'bg-white hover:bg-zinc-200 text-[#090a0f]'
+                      : 'bg-[#0b0c10] hover:bg-white/[0.08] text-zinc-200 border border-white/10'
+                  }`}
                   title="Simular rapidamente até os 90 minutos"
                 >
-                  <FastForward className="w-3.5 h-3.5 text-[#b5ff00]" />
-                  <span>Simular Rápido (90&apos;)</span>
+                  <FastForward
+                    className={`w-3.5 h-3.5 ${
+                      match.phase === 'PRE_MATCH'
+                        ? 'text-[#090a0f]'
+                        : 'text-[#b5ff00]'
+                    }`}
+                  />
+                  <span>Simular 90&apos;</span>
                 </button>
+
+                {/* 1x, 2x, 4x Speed Selector (Shown once match starts) */}
+                {match.phase !== 'PRE_MATCH' && (
+                  <div
+                    className="flex items-center bg-[#0b0c10] border border-white/[0.08] rounded-xl p-0.5 h-9"
+                    role="group"
+                    aria-label="Velocidade da partida"
+                  >
+                    {([1, 2, 4] as const).map((spd) => (
+                      <button
+                        key={spd}
+                        type="button"
+                        onClick={() => onSetSpeed(spd)}
+                        className={`h-full px-2.5 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
+                          match.speed === spd
+                            ? 'bg-[#b5ff00] text-[#090a0f]'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {spd}x
+                      </button>
+                    ))}
+                  </div>
+                )}
               </>
             )}
 
-            {/* Substitutions Drawer Button */}
-            <button
-              onClick={() => {
-                if (match.isRunning) onPause();
-                setShowSubsPanel((prev) => !prev);
-              }}
-              className={`px-3.5 py-2 rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${
-                showSubsPanel
-                  ? 'bg-[#b5ff00] text-[#090a0f]'
-                  : 'bg-white/[0.08] hover:bg-white/[0.14] text-white'
-              }`}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>
-                Substituições ({match.substitutionsMade}/
-                {match.maxSubstitutions})
-              </span>
-            </button>
+            {/* Substitutions Drawer Button (Hidden at Full Time) */}
+            {match.phase !== 'FULL_TIME' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (match.isRunning) onPause();
+                  setShowSubsPanel((prev) => !prev);
+                }}
+                className={`h-9 px-3.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  showSubsPanel
+                    ? 'bg-white/[0.12] text-white border border-[#b5ff00]/40'
+                    : 'bg-[#0b0c10] hover:bg-white/[0.08] text-zinc-300 border border-white/10'
+                }`}
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#b5ff00]" />
+                <span>
+                  Subs ({match.substitutionsMade}/{match.maxSubstitutions})
+                </span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -456,20 +538,53 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
                 xG {match.homeXG.toFixed(2)} · {homeClub.formation}
               </div>
             </div>
-            <ClubBadge
-              clubId={homeClub.id}
-              abbr={homeClub.abbr}
-              name={homeClub.name}
-              primaryColor={homeClub.primaryColor}
-              size="lg"
-              className="order-1 sm:order-2"
-            />
+            <div
+              className={`order-1 sm:order-2 rounded-full transition-transform ${
+                goalCelebration?.team === 'HOME' && !goalCelebration.isExiting
+                  ? goalCelebration.isUserGoal
+                    ? 'animate-goal-crest-pulse ring-2 ring-[#b5ff00]/75 ring-offset-2 ring-offset-[#14171f]'
+                    : 'animate-goal-crest-pulse ring-2 ring-rose-500/75 ring-offset-2 ring-offset-[#14171f]'
+                  : ''
+              }`}
+            >
+              <ClubBadge
+                clubId={homeClub.id}
+                abbr={homeClub.abbr}
+                name={homeClub.name}
+                primaryColor={homeClub.primaryColor}
+                size="lg"
+              />
+            </div>
           </div>
 
           {/* Giant Condensed Score */}
           <div className="flex flex-col items-center justify-center">
-            <div className="font-display text-4xl sm:text-6xl font-extrabold tabular-nums text-white tracking-tight leading-none">
-              {match.homeGoals}:{match.awayGoals}
+            <div className="font-display text-4xl sm:text-6xl font-extrabold tabular-nums text-white tracking-tight leading-none flex items-center justify-center gap-1">
+              <span
+                key={`home-goal-${match.homeGoals}`}
+                className={`inline-block transition-colors duration-300 ${
+                  goalCelebration?.team === 'HOME' && !goalCelebration.isExiting
+                    ? goalCelebration.isUserGoal
+                      ? 'animate-goal-score-pop text-[#b5ff00] drop-shadow-[0_0_16px_rgba(181,255,0,0.55)]'
+                      : 'animate-goal-score-pop text-rose-400 drop-shadow-[0_0_16px_rgba(244,63,94,0.45)]'
+                    : ''
+                }`}
+              >
+                {match.homeGoals}
+              </span>
+              <span className="text-zinc-500">:</span>
+              <span
+                key={`away-goal-${match.awayGoals}`}
+                className={`inline-block transition-colors duration-300 ${
+                  goalCelebration?.team === 'AWAY' && !goalCelebration.isExiting
+                    ? goalCelebration.isUserGoal
+                      ? 'animate-goal-score-pop text-[#b5ff00] drop-shadow-[0_0_16px_rgba(181,255,0,0.55)]'
+                      : 'animate-goal-score-pop text-rose-400 drop-shadow-[0_0_16px_rgba(244,63,94,0.45)]'
+                    : ''
+                }`}
+              >
+                {match.awayGoals}
+              </span>
             </div>
             {match.homePenalties !== null &&
               match.homePenalties !== undefined &&
@@ -488,13 +603,23 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
 
           {/* Away Team */}
           <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-3">
-            <ClubBadge
-              clubId={awayClub.id}
-              abbr={awayClub.abbr}
-              name={awayClub.name}
-              primaryColor={awayClub.primaryColor}
-              size="lg"
-            />
+            <div
+              className={`rounded-full transition-transform ${
+                goalCelebration?.team === 'AWAY' && !goalCelebration.isExiting
+                  ? goalCelebration.isUserGoal
+                    ? 'animate-goal-crest-pulse ring-2 ring-[#b5ff00]/75 ring-offset-2 ring-offset-[#14171f]'
+                    : 'animate-goal-crest-pulse ring-2 ring-rose-500/75 ring-offset-2 ring-offset-[#14171f]'
+                  : ''
+              }`}
+            >
+              <ClubBadge
+                clubId={awayClub.id}
+                abbr={awayClub.abbr}
+                name={awayClub.name}
+                primaryColor={awayClub.primaryColor}
+                size="lg"
+              />
+            </div>
             <div className="text-center sm:text-left">
               <div className="font-display text-base sm:text-2xl font-extrabold uppercase tracking-tight text-white leading-none">
                 {awayClub.shortName}
@@ -506,59 +631,53 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
           </div>
         </div>
 
-        {/* Bottom Mentality Bar & Live Probability Strip */}
-        <div className="pt-3 border-t border-white/[0.07] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-            <span className="text-xs text-zinc-400 font-medium whitespace-nowrap">
-              Mentalidade Tática ao Vivo:
-            </span>
-            <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-[#0b0c10] p-1 rounded-full border border-white/[0.07]">
-              {(
-                ['Cautelosa', 'Equilibrada', 'Ofensiva'] as MentalityType[]
-              ).map((ment) => (
-                <button
-                  key={ment}
-                  onClick={() => onChangeLiveMentality(ment)}
-                  className={`px-3 py-1.5 sm:py-1 rounded-full text-xs font-bold transition-colors whitespace-nowrap text-center ${
-                    userMentality === ment
-                      ? 'bg-[#b5ff00] text-[#090a0f]'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {ment}
-                </button>
-              ))}
+        {/* Bottom Mentality Bar & Flat Live Probability Strip (Live & Pre-Match only) */}
+        {match.phase !== 'FULL_TIME' && (
+          <div className="pt-3 border-t border-white/[0.07] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <span className="text-xs text-zinc-400 font-medium whitespace-nowrap">
+                Mentalidade
+              </span>
+              <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-[#0b0c10] p-1 rounded-xl border border-white/[0.07]">
+                {(
+                  ['Cautelosa', 'Equilibrada', 'Ofensiva'] as MentalityType[]
+                ).map((ment) => (
+                  <button
+                    key={ment}
+                    onClick={() => onChangeLiveMentality(ment)}
+                    className={`h-7 px-3 rounded-lg text-xs font-bold transition-colors whitespace-nowrap text-center cursor-pointer ${
+                      userMentality === ment
+                        ? 'bg-[#b5ff00] text-[#090a0f]'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {ment}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* 3-Tile Live Win Probability */}
-          <div className="grid grid-cols-3 gap-2 sm:w-80">
-            <div className="bg-[#b5ff00] text-[#090a0f] rounded-xl px-3 py-1.5 flex items-center justify-between">
-              <span className="font-display font-extrabold text-base tabular-nums">
-                {homeProb}%
-              </span>
-              <span className="text-[10px] font-mono font-bold">
-                {homeClub.abbr}
-              </span>
-            </div>
-            <div className="bg-white text-[#090a0f] rounded-xl px-3 py-1.5 flex items-center justify-between">
-              <span className="font-display font-extrabold text-base tabular-nums">
-                {drawProb}%
-              </span>
-              <span className="text-[10px] font-mono font-bold text-zinc-500">
-                EMP
-              </span>
-            </div>
-            <div className="bg-[#d9ff7a] text-[#090a0f] rounded-xl px-3 py-1.5 flex items-center justify-between">
-              <span className="font-display font-extrabold text-base tabular-nums">
-                {awayProb}%
-              </span>
-              <span className="text-[10px] font-mono font-bold">
-                {awayClub.abbr}
-              </span>
+            {/* Flat Hairline-Divided Live Probability Strip */}
+            <div className="grid grid-cols-3 divide-x divide-white/[0.07] border border-white/[0.07] rounded-xl bg-[#0b0c10]/60 py-1.5 sm:w-72 text-center font-mono tabular-nums">
+              <div className="px-2">
+                <span className="text-[10px] text-zinc-400 mr-1">
+                  {homeClub.abbr}
+                </span>
+                <strong className="text-xs text-[#b5ff00]">{homeProb}%</strong>
+              </div>
+              <div className="px-2">
+                <span className="text-[10px] text-zinc-400 mr-1">EMP</span>
+                <strong className="text-xs text-white">{drawProb}%</strong>
+              </div>
+              <div className="px-2">
+                <span className="text-[10px] text-zinc-400 mr-1">
+                  {awayClub.abbr}
+                </span>
+                <strong className="text-xs text-zinc-300">{awayProb}%</strong>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Pre-Match Card: Histórico de Confrontos (Head-to-Head) */}
@@ -586,60 +705,77 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
           const drawPctBar = (summary.draws / totalForBar) * 100;
           const oppWinPctBar = (summary.opponentWins / totalForBar) * 100;
 
+          if (summary.totalMatches === 0) {
+            return (
+              <section
+                aria-label="Histórico de Confrontos"
+                data-testid="head-to-head-card"
+                className="bg-[#14171f] border border-white/[0.07] rounded-2xl overflow-hidden"
+              >
+                <button
+                  type="button"
+                  data-testid="h2h-empty-toggle"
+                  aria-expanded={isEmptyH2HExpanded}
+                  onClick={() => setIsEmptyH2HExpanded((prev) => !prev)}
+                  className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <History className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                    <span className="text-xs font-semibold text-zinc-300 truncate">
+                      Histórico de Confrontos
+                    </span>
+                    <span className="text-[11px] text-zinc-500 hidden sm:inline">
+                      · Confronto inédito
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-[11px] font-bold text-zinc-500 tabular-nums">
+                      0V · 0E · 0D
+                    </span>
+                    {isEmptyH2HExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5 text-zinc-500" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                    )}
+                  </div>
+                </button>
+                {isEmptyH2HExpanded && (
+                  <div className="px-4 pb-3 pt-1 border-t border-white/[0.06] text-[11px] text-zinc-400">
+                    Primeiro duelo oficial entre{' '}
+                    <strong className="text-zinc-200">{userClub.shortName}</strong>{' '}
+                    e{' '}
+                    <strong className="text-zinc-200">{oppClub.shortName}</strong>{' '}
+                    nesta carreira. Os placares e o retrospecto aparecerão aqui após o apito final.
+                  </div>
+                )}
+              </section>
+            );
+          }
+
           return (
             <section
               aria-label="Histórico de Confrontos"
               data-testid="head-to-head-card"
-              className="bg-[#14171f] border border-white/[0.08] rounded-[28px] p-5 space-y-4 shadow-xl"
+              className="bg-[#14171f] border border-white/[0.08] rounded-2xl p-4 sm:p-5 space-y-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.07]">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-2xl bg-[#b5ff00]/15 border border-[#b5ff00]/35 flex items-center justify-center text-[#b5ff00] shrink-0">
-                    <History className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="font-display text-lg sm:text-xl font-extrabold uppercase tracking-tight text-white leading-none">
-                      Histórico de Confrontos
-                    </h3>
-                    <p className="text-[11px] text-zinc-400 mt-1">
-                      Últimas partidas entre{' '}
-                      <strong className="text-zinc-200">{userClub.shortName}</strong> e{' '}
-                      <strong className="text-zinc-200">{oppClub.shortName}</strong> na carreira
-                    </p>
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <History className="w-4 h-4 text-[#b5ff00] shrink-0" />
+                  <h3 className="font-display text-base sm:text-lg font-extrabold uppercase tracking-tight text-white leading-none">
+                    Histórico de Confrontos
+                  </h3>
+                  <span className="text-xs text-zinc-400 hidden sm:inline">
+                    · {userClub.shortName} × {oppClub.shortName}
+                  </span>
                 </div>
 
-                <span
-                  className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border ${
-                    summary.totalMatches > 0
-                      ? 'bg-[#b5ff00]/15 border-[#b5ff00]/40 text-[#b5ff00]'
-                      : 'bg-[#0b0c10] border-white/10 text-zinc-400'
-                  }`}
-                >
-                  {summary.totalMatches > 0
-                    ? `${summary.totalMatches} confronto${summary.totalMatches === 1 ? '' : 's'} registrado${summary.totalMatches === 1 ? '' : 's'}`
-                    : 'Confronto Inédito'}
+                <span className="text-[11px] font-mono font-bold text-[#b5ff00] tabular-nums">
+                  {summary.totalMatches} confronto
+                  {summary.totalMatches === 1 ? '' : 's'}
                 </span>
               </div>
 
-              {summary.totalMatches === 0 ? (
-                <div className="bg-[#0b0c10] border border-white/[0.06] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3">
-                    <Swords className="w-5 h-5 text-zinc-500 shrink-0" />
-                    <div className="text-zinc-300">
-                      <div className="font-bold text-white">
-                        Primeiro duelo oficial entre {userClub.shortName} e {oppClub.shortName} nesta carreira
-                      </div>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">
-                        Assim que esta e as próximas partidas pelo Brasileirão, Copa do Brasil e Libertadores forem disputadas, os placares e o retrospecto aparecerão aqui.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="font-mono text-xs font-bold text-zinc-500 shrink-0">
-                    0V · 0E · 0D
-                  </div>
-                </div>
-              ) : (
+              {(
                 <>
                   {/* Aggregate H2H Strip */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -834,74 +970,16 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
           );
         })()}
 
-      {/* Full-Time Round Summary & Parallel Stage Results */}
+      {/* Full-Time Post-Match Analytics Hub (Ratings, Advanced Shooting & Round Results) */}
       {match.phase === 'FULL_TIME' && (
-        <div className="bg-[#14171f] border border-[#b5ff00]/50 rounded-[28px] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-3.5">
-            <div>
-              <div className="flex items-center gap-2 text-[#b5ff00] text-xs font-bold">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>
-                  Fim de Jogo (90&apos;) —{' '}
-                  {match.winnerClubId
-                    ? `Classificado: ${clubMap.get(match.winnerClubId)?.name || ''}`
-                    : `Jogos de ${match.competitionLabel || `${match.roundNumber}ª Rodada`} simulados e classificação atualizada!`}
-                </span>
-              </div>
-              <h3 className="font-display text-2xl font-extrabold uppercase tracking-tight text-white mt-1">
-                Resultados — {match.competitionLabel || `${match.roundNumber}ª Rodada`}
-              </h3>
-            </div>
-
-            <button
-              onClick={onProceedAfterFullTime}
-              className="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-2 whitespace-nowrap shadow-md"
-            >
-              <Trophy className="w-4 h-4" />
-              <span>Encerrar Partida e Voltar à Gestão</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
-            {roundFixtures.slice(0, 16).map((fix) => {
-              const hClub = clubMap.get(fix.homeClubId);
-              const aClub = clubMap.get(fix.awayClubId);
-              const hasPens =
-                fix.homePenalties !== null &&
-                fix.homePenalties !== undefined &&
-                fix.awayPenalties !== null &&
-                fix.awayPenalties !== undefined;
-              return (
-                <div
-                  key={fix.id}
-                  className={`px-3.5 py-2.5 rounded-2xl border text-xs font-mono tabular-nums ${
-                    fix.isUserMatch
-                      ? 'bg-[#b5ff00] text-[#090a0f] border-[#b5ff00] font-bold'
-                      : 'bg-[#0b0c10] border-white/[0.07] text-zinc-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-sans font-semibold truncate max-w-[75px]">
-                      {hClub?.shortName}
-                    </span>
-                    <span className="font-extrabold whitespace-nowrap">
-                      {fix.homeGoals ?? 0} - {fix.awayGoals ?? 0}
-                    </span>
-                    <span className="font-sans font-semibold truncate max-w-[75px] text-right">
-                      {aClub?.shortName}
-                    </span>
-                  </div>
-                  {hasPens && (
-                    <div className="text-[10px] text-center opacity-80 mt-0.5">
-                      Pen: {fix.homePenalties} - {fix.awayPenalties}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <PostMatchReport
+          match={match}
+          homeClub={homeClub}
+          awayClub={awayClub}
+          roundFixtures={roundFixtures}
+          clubs={clubs}
+          onProceedAfterFullTime={onProceedAfterFullTime}
+        />
       )}
 
       {/* Live Substitution Drawer with Coherent Suggestions & Reload Button */}
@@ -1070,23 +1148,23 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
             );
           })()}
 
-          {/* Interactive Drag-and-Drop Jersey Substitution Board (Starters in Game + Bench) */}
-          <div className="bg-[#0b0c10] border border-white/[0.08] rounded-2xl p-3.5 space-y-3">
+          {/* Interactive Drag-and-Drop Jersey Substitution Board */}
+          <div className="bg-[#0b0c10] border border-white/[0.08] rounded-2xl p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-white">
-                Substituição com Camisas (Arraste um jogador do banco sobre quem está em campo ou vice-versa):
+                Substituições (arraste ou toque para trocar)
               </span>
               {draggedSubPlayerId && (
-                <span className="text-[11px] font-bold text-[#b5ff00] animate-pulse">
-                  Solte sobre a camisa alvo para substituir!
+                <span className="text-[11px] font-bold text-[#b5ff00]">
+                  Solte sobre a camisa alvo
                 </span>
               )}
             </div>
 
-            {/* 11 Starters on the Pitch as Jerseys */}
+            {/* 11 Starters on the Pitch */}
             <div>
               <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
-                Em Campo (11 Escalados — Clique para selecionar quem sai ou solte alguém do banco aqui)
+                Em Campo (11)
               </div>
               <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5">
                 {starters.map((st) => {
@@ -1372,7 +1450,15 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
           {/* Dark Obsidian & Turf 2D SVG Pitch with 22 Numbered Tokens & Ball */}
           <div
             data-testid="match-pitch-2d"
-            className="relative w-full aspect-[16/10] bg-[#101319] rounded-[24px] overflow-hidden border border-white/10 select-none"
+            className={`relative w-full aspect-[16/10] bg-[#101319] rounded-[24px] overflow-hidden border select-none transition-[border-color,box-shadow] duration-300 ${
+              pitchShakeActive ? 'animate-goal-pitch-shake' : ''
+            } ${
+              goalCelebration && !goalCelebration.isExiting
+                ? goalCelebration.isUserGoal
+                  ? 'border-[#b5ff00]/80 shadow-[0_0_28px_rgba(181,255,0,0.22)]'
+                  : 'border-rose-500/75 shadow-[0_0_24px_rgba(244,63,94,0.2)]'
+                : 'border-white/10'
+            }`}
           >
             <svg
               viewBox="0 0 1000 625"
@@ -1529,6 +1615,9 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
                 );
               })}
 
+              {/* In-Pitch Goal Shockwave, Net Flash & Stadium Floodlights */}
+              <MatchPitchGoalEffects celebration={goalCelebration} />
+
               {/* The Ball */}
               <g
                 style={{
@@ -1549,15 +1638,38 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
                 <circle cx="6" cy="-6" r="2.5" fill="#090a0f" />
               </g>
             </svg>
+
+            {/* Broadcast Goal Celebration Banner + Confetti Burst */}
+            <MatchGoalCelebrationOverlay
+              celebration={goalCelebration}
+              homeClub={homeClub}
+              awayClub={awayClub}
+            />
           </div>
 
           {/* Live Pitch Action Caption Bar */}
-          <div className="bg-[#0b0c10] border border-white/[0.07] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div
+            className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-3 border transition-colors duration-300 ${
+              goalCelebration && !goalCelebration.isExiting
+                ? goalCelebration.isUserGoal
+                  ? 'bg-[#b5ff00]/12 border-[#b5ff00]/60'
+                  : 'bg-rose-950/50 border-rose-500/55'
+                : 'bg-[#0b0c10] border-white/[0.07]'
+            }`}
+          >
             <div className="flex items-center gap-2 text-xs text-zinc-100">
-              <span className="font-mono font-bold text-[#b5ff00]">
+              <span
+                className={`font-mono font-bold ${
+                  goalCelebration && !goalCelebration.isExiting && !goalCelebration.isUserGoal
+                    ? 'text-rose-400'
+                    : 'text-[#b5ff00]'
+                }`}
+              >
                 [{match.minute}&apos;]
               </span>
-              <span>{match.lastActionLabel}</span>
+              <span className={goalCelebration && !goalCelebration.isExiting ? 'font-bold text-white' : ''}>
+                {match.lastActionLabel}
+              </span>
             </div>
             <span className="text-[11px] font-mono text-zinc-400 shrink-0 hidden sm:inline">
               22 Jogadores em Campo
@@ -1636,26 +1748,34 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
             </div>
 
             <div className="space-y-2 overflow-y-auto max-h-[260px] pr-1">
-              {match.events.map((evt) => (
-                <div
-                  key={evt.id}
-                  className={`p-3 rounded-2xl text-xs border transition-colors ${
-                    evt.type === 'GOL'
-                      ? 'bg-[#b5ff00] border-[#b5ff00] text-[#090a0f] font-bold'
-                      : evt.type === 'LESAO'
-                      ? 'bg-rose-950/60 border-rose-500/60 text-rose-100 font-bold'
-                      : evt.type === 'TRAVE' || evt.type === 'DEFESA'
-                      ? 'bg-[#0b0c10] border-white/20 text-white'
-                      : evt.type === 'CARTAO_AMARELO'
-                      ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                      : evt.type === 'SUBSTITUICAO'
-                      ? 'bg-white/[0.06] border-[#b5ff00]/40 text-[#b5ff00]'
-                      : 'bg-[#0b0c10]/70 border-white/[0.06] text-zinc-300'
-                  }`}
-                >
-                  {evt.text}
-                </div>
-              ))}
+              {match.events.map((evt) => {
+                const isUserGoalEvt =
+                  evt.type === 'GOL' &&
+                  ((evt.team === 'HOME' && match.isUserHome) ||
+                    (evt.team === 'AWAY' && !match.isUserHome));
+                return (
+                  <div
+                    key={evt.id}
+                    className={`p-3 rounded-2xl text-xs border transition-colors ${
+                      evt.type === 'GOL'
+                        ? isUserGoalEvt
+                          ? 'animate-goal-feed-enter bg-[#b5ff00] border-[#b5ff00] text-[#090a0f] font-bold shadow-[0_4px_16px_rgba(181,255,0,0.2)]'
+                          : 'animate-goal-feed-enter bg-rose-500/20 border-rose-500/65 text-rose-100 font-bold'
+                        : evt.type === 'LESAO'
+                        ? 'bg-rose-950/60 border-rose-500/60 text-rose-100 font-bold'
+                        : evt.type === 'TRAVE' || evt.type === 'DEFESA'
+                        ? 'bg-[#0b0c10] border-white/20 text-white'
+                        : evt.type === 'CARTAO_AMARELO'
+                        ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                        : evt.type === 'SUBSTITUICAO'
+                        ? 'bg-white/[0.06] border-[#b5ff00]/40 text-[#b5ff00]'
+                        : 'bg-[#0b0c10]/70 border-white/[0.06] text-zinc-300'
+                    }`}
+                  >
+                    {evt.text}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

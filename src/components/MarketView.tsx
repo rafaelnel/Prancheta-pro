@@ -59,10 +59,10 @@ import {
   WatchedPlayerEntry,
 } from '../types/football';
 import { formatCompactBRL } from '../utils/formatters';
-import { CurrencyToggle } from '../utils/CurrencyContext';
 import { ClubBadge } from './ClubBadge';
 import { StarRating } from './StarRating';
 import { PlayerJersey, PlayerOvrBadge } from './PlayerJersey';
+import { OvrValuePill, PositionPill } from './PlayerCompactPrimitives';
 import { IncomingOfferCard } from './IncomingOfferCard';
 import {
   MarketDealTransitionModal,
@@ -353,9 +353,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
     'NONE' | keyof PlayerAttributes
   >('NONE');
   const [minAttributeValue, setMinAttributeValue] = useState<number>(15);
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 640 : false
-  );
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyAffordable, setOnlyAffordable] = useState(false);
@@ -433,10 +431,11 @@ export const MarketView: React.FC<MarketViewProps> = ({
     [watchedPlayers]
   );
 
-  // Count active advanced filters
+  // Count active drawer filters (shown on the Filtros button badge)
   const activeAdvancedFilterCount = useMemo(() => {
     let count = 0;
-    if (clubListingFilter !== 'ALL') count++;
+    if (subTab === 'NACIONAL_LIB' && domesticScope !== 'ALL') count++;
+    if (subTab === 'INTERNACIONAL' && intlScope !== 'ALL') count++;
     if (positionFilter !== 'ALL') count++;
     if (priceRangeFilter !== 'ALL') count++;
     if (maxSalaryFilter > 0) count++;
@@ -446,9 +445,12 @@ export const MarketView: React.FC<MarketViewProps> = ({
     if (difficultyFilter !== 'ALL') count++;
     if (keyAttributeFilter !== 'NONE') count++;
     if (onlyAffordable) count++;
+    if (sortBy !== 'OVR_DESC') count++;
     return count;
   }, [
-    clubListingFilter,
+    subTab,
+    domesticScope,
+    intlScope,
     positionFilter,
     priceRangeFilter,
     maxSalaryFilter,
@@ -459,7 +461,14 @@ export const MarketView: React.FC<MarketViewProps> = ({
     difficultyFilter,
     keyAttributeFilter,
     onlyAffordable,
+    sortBy,
   ]);
+
+  const hasAnyActiveFilter =
+    activeAdvancedFilterCount > 0 ||
+    sectorFilter !== 'ALL' ||
+    clubListingFilter !== 'ALL' ||
+    searchQuery.trim() !== '';
 
   const handleResetFilters = () => {
     setDomesticScope('ALL');
@@ -2374,94 +2383,93 @@ export const MarketView: React.FC<MarketViewProps> = ({
   };
 
   return (
-    <div className="space-y-3 sm:space-y-5">
-      {/* Editorial Section Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4 pb-1.5 sm:pb-2 border-b border-white/[0.07]">
-        <div className="flex items-center justify-between md:block">
-          <div>
-            <span className="hidden sm:block text-xs sm:text-sm font-normal text-zinc-400 tracking-wide">
-              Janela de transferências {seasonYear} · Mercado Vivo & Filtros Avançados
-            </span>
-            <h2 className="font-display text-2xl sm:text-5xl font-extrabold uppercase tracking-tight text-white leading-[0.95]">
-              MERCADO
-            </h2>
-          </div>
-          <div className="sm:hidden">
-            <CurrencyToggle compact />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs text-zinc-400 font-mono">
+    <div data-testid="market-view" className="space-y-2.5 sm:space-y-3">
+      {/* Lean Section Header + Discreet Radar Clubes IA Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.07]">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-white leading-none">
+            MERCADO
+          </h2>
           <span
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-mono font-bold border ${
-              windowStatus.isOpen
-                ? 'bg-[#b5ff00]/15 border-[#b5ff00]/45 text-[#b5ff00]'
-                : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+            className={`inline-flex items-center gap-1 text-[11px] font-mono font-bold ${
+              windowStatus.isOpen ? 'text-[#b5ff00]' : 'text-rose-300'
             }`}
           >
             {windowStatus.isOpen ? (
-              <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              <CheckCircle2 className="w-3 h-3 shrink-0" />
             ) : (
-              <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              <Lock className="w-3 h-3 shrink-0" />
             )}
-            {windowStatus.badgeLabel}
+            <span>{windowStatus.badgeLabel}</span>
           </span>
+        </div>
+
+        <div className="flex items-center gap-2.5 text-[11px] sm:text-xs text-zinc-400 font-mono tabular-nums">
           <span>
-            Rep. {userClub.shortName}:{' '}
-            <strong className="text-[#b5ff00]">{userClub.reputation}/100</strong>
+            Rep. {userClub.shortName}{' '}
+            <strong className="text-[#b5ff00]">{userClub.reputation}</strong>
           </span>
+          {(subTab === 'NACIONAL_LIB' ||
+            subTab === 'INTERNACIONAL' ||
+            subTab === 'EMPRESTIMOS') && (
+            <button
+              type="button"
+              data-testid="market-radar-toggle-btn"
+              onClick={() => setShowClubRadar((v) => !v)}
+              className={`h-7 px-2.5 rounded-lg text-[11px] font-sans font-bold border transition-colors whitespace-nowrap cursor-pointer ${
+                showClubRadar
+                  ? 'bg-[#b5ff00]/15 border-[#b5ff00] text-[#b5ff00]'
+                  : 'bg-[#14171f] border-white/[0.09] text-zinc-300 hover:text-white'
+              }`}
+            >
+              {showClubRadar ? 'Fechar Radar IA' : 'Radar Clubes IA'}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Top Financial KPIs Strip (3 columns side-by-side even on mobile for high density) */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        <div
-          className={`rounded-2xl sm:rounded-[24px] p-2.5 sm:p-5 shadow-lg ${
-            isInDebt
-              ? 'bg-rose-600 text-white'
-              : 'bg-[#b5ff00] text-[#090a0f]'
-          }`}
-        >
-          <div className="flex items-center justify-between text-[9px] sm:text-[11px] font-bold uppercase font-mono opacity-85">
-            <span className="truncate">{isInDebt ? 'Em Dívida' : 'Caixa'}</span>
-            <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+      {/* Flat Hairline-Divided 3-Number KPI Strip (Caixa | Folha | Plantel) */}
+      <div className="grid grid-cols-3 divide-x divide-white/[0.07] bg-[#14171f] border border-white/[0.08] rounded-2xl py-2 sm:py-2.5">
+        <div className="px-3 sm:px-4 min-w-0">
+          <div className="flex items-center justify-between text-[10px] font-mono uppercase text-zinc-400">
+            <span className="truncate">{isInDebt ? 'Dívida' : 'Caixa'}</span>
+            <Coins
+              className={`w-3.5 h-3.5 shrink-0 hidden sm:block ${
+                isInDebt ? 'text-rose-400' : 'text-[#b5ff00]'
+              }`}
+            />
           </div>
-          <div className="font-display text-lg sm:text-4xl font-extrabold tabular-nums mt-0.5 sm:mt-1 leading-none truncate">
+          <div
+            className={`font-display text-base sm:text-xl font-extrabold tabular-nums mt-0.5 leading-none truncate ${
+              isInDebt ? 'text-rose-400' : 'text-[#b5ff00]'
+            }`}
+          >
             {formatCompactBRL(userClub.cashBalance)}
           </div>
-          <div className="hidden sm:block text-[11px] opacity-85 mt-1.5 font-semibold">
-            {isInDebt
-              ? 'Saldo negativo — reduza salários ou venda atletas'
-              : 'Disponível para compras e taxas de empréstimo'}
-          </div>
         </div>
 
-        <div className="bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] p-2.5 sm:p-5">
-          <div className="flex items-center justify-between text-[9px] sm:text-[11px] font-mono uppercase text-zinc-400">
-            <span className="truncate">Folha · Sem Limite</span>
-            <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#b5ff00] shrink-0" />
+        <div className="px-3 sm:px-4 min-w-0">
+          <div className="flex items-center justify-between text-[10px] font-mono uppercase text-zinc-400">
+            <span className="truncate">Folha/Mês</span>
+            <TrendingUp className="w-3.5 h-3.5 text-[#b5ff00] shrink-0 hidden sm:block" />
           </div>
-          <div className="font-display text-lg sm:text-3xl font-extrabold tabular-nums text-white mt-0.5 sm:mt-1 leading-none truncate">
+          <div className="font-display text-base sm:text-xl font-extrabold tabular-nums text-white mt-0.5 leading-none truncate">
             {formatCompactBRL(currentPayroll)}
-            <span className="hidden sm:inline text-sm font-sans font-medium text-zinc-400">
-              /mês
-            </span>
-          </div>
-          <div className="hidden sm:block text-[11px] text-zinc-400 mt-1.5 font-mono tabular-nums">
-            Custo anual: {formatCompactBRL(currentPayroll * 12)} · sem teto fixo
           </div>
         </div>
 
-        <div className="bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] p-2.5 sm:p-5">
-          <div className="flex items-center justify-between text-[9px] sm:text-[11px] font-mono uppercase text-zinc-400">
+        <div className="px-3 sm:px-4 min-w-0">
+          <div className="flex items-center justify-between text-[10px] font-mono uppercase text-zinc-400">
             <span className="truncate">Plantel</span>
-            <UserCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#b5ff00] shrink-0" />
+            <UserCheck className="w-3.5 h-3.5 text-[#b5ff00] shrink-0 hidden sm:block" />
           </div>
-          <div className="font-display text-lg sm:text-3xl font-extrabold tabular-nums text-white mt-0.5 sm:mt-1 leading-none truncate">
-            {squad.length} Atletas
-          </div>
-          <div className="text-[9px] sm:text-[11px] text-zinc-400 mt-1 sm:mt-2 truncate">
-            +{transferHistoryStats.incomingCount} / -{transferHistoryStats.outgoingCount}
+          <div className="flex items-baseline gap-1.5 mt-0.5">
+            <span className="font-display text-base sm:text-xl font-extrabold tabular-nums text-white leading-none">
+              {squad.length}
+            </span>
+            <span className="text-[10px] font-mono text-zinc-400 tabular-nums truncate">
+              +{transferHistoryStats.incomingCount}/-{transferHistoryStats.outgoingCount}
+            </span>
           </div>
         </div>
       </div>
@@ -2595,35 +2603,25 @@ export const MarketView: React.FC<MarketViewProps> = ({
       {/* OUTGOING MANAGEMENT TAB (Vender / Emprestar / Devolver) */}
       {subTab === 'MEU_ELENCO' && (
         <div className="space-y-4">
-          <div className="bg-[#14171f] border border-white/[0.07] rounded-[28px] overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-xl font-extrabold uppercase tracking-tight text-white">
-                  Negociar Atletas do Elenco ({squad.length})
-                </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Venda para reforçar o caixa ou empreste atletas para aliviar
-                  90% do salário mensal imediatamente.
-                </p>
-              </div>
-              <span className="text-xs font-mono text-zinc-400">
-                Mínimo obrigatório: {MIN_SQUAD_SIZE} jogadores e 1 goleiro
+          <div className="bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] overflow-hidden">
+            <div className="px-4 sm:px-5 py-3 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-extrabold uppercase tracking-tight text-white">
+                Meu Elenco ({squad.length})
+              </h3>
+              <span className="text-[11px] font-mono text-zinc-400">
+                Mínimo: {MIN_SQUAD_SIZE} jogadores e 1 GOL
               </span>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-white/[0.07] bg-[#0b0c10]/60 text-[11px] text-zinc-400">
-                    <th className="py-3 px-4 font-medium">Atleta · OVR & Posição</th>
-                    <th className="py-3 px-3 font-medium">Status no Mercado</th>
-                    <th className="py-3 px-3 font-medium text-right">
-                      Salário Atual
-                    </th>
-                    <th className="py-3 px-3 font-medium text-right">
-                      Venda Estimada
-                    </th>
-                    <th className="py-3 px-4 font-medium text-right">Ações</th>
+                  <tr className="border-b border-white/[0.07] bg-[#0b0c10]/60 text-[11px] font-display font-extrabold uppercase tracking-wider text-zinc-400">
+                    <th className="py-2.5 px-4">Jogador</th>
+                    <th className="py-2.5 px-3">Disponibilidade</th>
+                    <th className="py-2.5 px-3 text-right">Salário</th>
+                    <th className="py-2.5 px-3 text-right">Venda Est.</th>
+                    <th className="py-2.5 px-4 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">
@@ -2645,65 +2643,35 @@ export const MarketView: React.FC<MarketViewProps> = ({
                           key={player.id}
                           className="hover:bg-white/[0.03] transition-colors"
                         >
-                          <td className="py-3 px-4">
+                          <td className="py-2.5 px-4">
                             <div className="flex items-center gap-2.5">
-                              <PlayerJersey
-                                number={player.number}
-                                variant="lime"
-                                size="sm"
-                              />
-                              <PlayerOvrBadge
-                                ovr={ovr}
-                                position={player.position}
-                                size="md"
-                              />
+                              <PositionPill position={player.position} size="sm" />
                               <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => onInspectPlayer(player)}
-                                    className="font-bold text-sm text-white hover:text-[#b5ff00] text-left"
+                                    className="font-display font-extrabold text-sm uppercase tracking-wide text-white hover:text-[#b5ff00] text-left truncate cursor-pointer"
                                   >
                                     {player.name}
                                   </button>
-                                  <span className="font-mono font-bold text-xs text-white tabular-nums">
-                                    {player.age} anos
+                                  <span className="font-mono text-xs text-zinc-400 tabular-nums shrink-0">
+                                    {player.age}a
                                   </span>
-                                  <StarRating
-                                    player={player}
+                                  <OvrValuePill
                                     ovr={ovr}
-                                    clubReputation={userClub.reputation}
-                                    size="xs"
+                                    delta={player.recentOvrDelta ?? 0}
+                                    exceededExpectations={
+                                      player.exceededExpectations
+                                    }
+                                    size="sm"
                                   />
-                                  {player.exceededExpectations ? (
-                                    <span className="text-[10px] text-amber-300 font-mono font-bold" title={`⚡ Superou expectativas! Rompeu o teto (+${player.recentOvrDelta} OVR)`}>
-                                      ⚡+{player.recentOvrDelta}
-                                    </span>
-                                  ) : player.recentOvrDelta !== undefined && player.recentOvrDelta > 0 ? (
-                                    <span className="text-[10px] text-[#b5ff00] font-mono font-bold" title={`Evolução: +${player.recentOvrDelta} OVR`}>
-                                      ▲+{player.recentOvrDelta}
-                                    </span>
-                                  ) : player.recentOvrDelta !== undefined && player.recentOvrDelta < 0 ? (
-                                    <span className="text-[10px] text-rose-400 font-mono font-bold" title={`Regressão: ${player.recentOvrDelta} OVR`}>
-                                      ▼{player.recentOvrDelta}
-                                    </span>
-                                  ) : null}
-                                  {player.isTransferListed && (
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/35 text-[9px] font-mono font-bold text-amber-300">
-                                      DISP. VENDA
-                                    </span>
-                                  )}
-                                  {player.isLoanListed && (
-                                    <span className="px-1.5 py-0.5 rounded bg-sky-400/15 border border-sky-400/35 text-[9px] font-mono font-bold text-sky-300">
-                                      DISP. EMPRÉSTIMO
-                                    </span>
-                                  )}
                                 </div>
-                                <div className="text-[11px] text-zinc-400">
+                                <div className="text-[11px] text-zinc-500">
                                   {player.isStarter ? 'Escalado' : 'Elenco'} ·{' '}
                                   {player.contractType === 'EMPRESTADO'
                                     ? `Emprestado (${player.loanOriginClubName || 'Clube'})`
-                                    : 'Vínculo Definitivo'}
+                                    : 'Definitivo'}
                                 </div>
                               </div>
                             </div>
@@ -3662,194 +3630,64 @@ export const MarketView: React.FC<MarketViewProps> = ({
       {subTab !== 'MEU_ELENCO' &&
         subTab !== 'HISTORICO' &&
         subTab !== 'OBSERVADOS' && (
-        <div className="space-y-3 sm:space-y-4">
-          {/* Primary & Advanced Filter Panel */}
+        <div className="space-y-2.5 sm:space-y-3">
+          {/* Unified Compact Filter Bar (Search + Position + Status + Filters/Clear) */}
           <div
             data-testid="market-filter-panel"
-            className="bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] p-3 sm:p-4 space-y-2.5 sm:space-y-3"
+            className="bg-[#14171f] border border-white/[0.08] rounded-2xl p-2.5 sm:p-3 space-y-2.5"
           >
-            {/* Row 1: Search, Competition Scope & Sort (Balanced Full-Width Grid) */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-              <div
-                className={`relative ${
-                  subTab === 'NACIONAL_LIB' || subTab === 'INTERNACIONAL'
-                    ? 'sm:col-span-5'
-                    : 'sm:col-span-8'
-                }`}
-              >
-                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar atleta, clube ou país..."
-                  aria-label="Buscar no mercado de transferências"
-                  className="w-full bg-[#0b0c10] border border-white/[0.08] rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#b5ff00]"
-                />
-              </div>
-
-              {subTab === 'NACIONAL_LIB' && (
-                <div className="grid grid-cols-2 sm:contents gap-2">
-                  <select
-                    aria-label="Filtrar competição"
-                    value={domesticScope}
-                    onChange={(e) =>
-                      setDomesticScope(e.target.value as DomesticScopeFilter)
-                    }
-                    className="w-full sm:col-span-3 bg-[#0b0c10] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
-                  >
-                    <option value="ALL">Todas Ligas (A/B/Lib)</option>
-                    <option value="SERIE_A">Série A</option>
-                    <option value="SERIE_B">Série B</option>
-                    <option value="LIBERTADORES">Libertadores</option>
-                  </select>
-
-                  <select
-                    aria-label="Ordenar mercado"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortKey)}
-                    className="w-full sm:col-span-4 bg-[#0b0c10] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
-                  >
-                    <option value="OVR_DESC">Maior Nível (OVR)</option>
-                    <option value="STARS_DESC">Maior Potencial (★)</option>
-                    <option value="EASIEST">Menor Dificuldade</option>
-                    <option value="FEE_ASC">Menor Preço / Taxa</option>
-                    <option value="FEE_DESC">Maior Preço / Taxa</option>
-                    <option value="SALARY_ASC">Menor Salário Mensal</option>
-                    <option value="AGE_ASC">Mais Jovens Primeiro</option>
-                    <option value="OVR_ASC">Menor OVR</option>
-                  </select>
+            {/* Single Essential Row on Desktop (2 Ultra-Compact Rows on Mobile) */}
+            <div className="flex flex-col lg:flex-row lg:items-center gap-2">
+              {/* Search + Transfer Status + Filters/Clear */}
+              <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar atleta ou clube..."
+                    aria-label="Buscar no mercado de transferências"
+                    className="w-full h-9 bg-[#0b0c10] border border-white/[0.08] rounded-xl pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#b5ff00]"
+                  />
                 </div>
-              )}
 
-              {subTab === 'INTERNACIONAL' && (
-                <div className="grid grid-cols-2 sm:contents gap-2">
+                {subTab !== 'LIVRES' && (
                   <select
-                    aria-label="Filtrar liga internacional"
-                    value={intlScope}
-                    onChange={(e) =>
-                      setIntlScope(e.target.value as IntlScopeFilter)
-                    }
-                    className="w-full sm:col-span-3 bg-[#0b0c10] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
-                  >
-                    <option value="ALL">Todas Internacionais</option>
-                    <option value="PREMIER_LEAGUE">Premier League (20)</option>
-                    <option value="LA_LIGA">La Liga (20)</option>
-                    <option value="BUNDESLIGA">Bundesliga (18)</option>
-                    <option value="SERIE_A_IT">Serie A Italiana (20)</option>
-                    <option value="LIGUE_1">Ligue 1 (18)</option>
-                    <option value="LIGA_PORTUGAL">Liga Portugal (18)</option>
-                    <option value="CHAMPIONS">Champions League (16)</option>
-                    <option value="MUNDIAL_OUTROS">Mundial & Outros</option>
-                  </select>
-
-                  <select
-                    aria-label="Ordenar mercado"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as SortKey)}
-                    className="w-full sm:col-span-4 bg-[#0b0c10] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
-                  >
-                    <option value="OVR_DESC">Maior Nível (OVR)</option>
-                    <option value="STARS_DESC">Maior Potencial (★)</option>
-                    <option value="EASIEST">Menor Dificuldade</option>
-                    <option value="FEE_ASC">Menor Preço / Taxa</option>
-                    <option value="FEE_DESC">Maior Preço / Taxa</option>
-                    <option value="SALARY_ASC">Menor Salário Mensal</option>
-                    <option value="AGE_ASC">Mais Jovens Primeiro</option>
-                    <option value="OVR_ASC">Menor OVR</option>
-                  </select>
-                </div>
-              )}
-
-              {subTab !== 'NACIONAL_LIB' && subTab !== 'INTERNACIONAL' && (
-                <select
-                  aria-label="Ordenar mercado"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortKey)}
-                  className="w-full sm:col-span-4 bg-[#0b0c10] border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
-                >
-                  <option value="OVR_DESC">Maior Nível (OVR)</option>
-                  <option value="STARS_DESC">Maior Potencial (★)</option>
-                  <option value="EASIEST">Menor Dificuldade</option>
-                  <option value="FEE_ASC">Menor Preço / Taxa</option>
-                  <option value="FEE_DESC">Maior Preço / Taxa</option>
-                  <option value="SALARY_ASC">Menor Salário Mensal</option>
-                  <option value="AGE_ASC">Mais Jovens Primeiro</option>
-                  <option value="OVR_ASC">Menor OVR</option>
-                </select>
-              )}
-            </div>
-
-            {/* Row 2: Sectors + Star Potential Filter + Quick Toggles (Zero Scrollbar, Full Occupancy) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
-              {/* Sector Filter (5 equal columns) */}
-              <div className="lg:col-span-4 grid grid-cols-5 gap-1 bg-[#0b0c10] p-1 rounded-xl border border-white/[0.07]">
-                {(['ALL', 'GOL', 'DEF', 'MEI', 'ATA'] as const).map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => {
-                      setSectorFilter(sec);
-                      if (sec !== 'ALL') setPositionFilter('ALL');
+                    aria-label="Filtrar por status de transferência"
+                    data-testid="market-status-select"
+                    value={clubListingFilter}
+                    onChange={(e) => {
+                      const val = e.target.value as ClubListingFilter;
+                      setClubListingFilter(val);
+                      if (val === 'LISTED_LOAN') setDealMode('LOAN');
+                      if (val === 'LISTED_BUY') setDealMode('BUY');
                     }}
-                    className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors text-center cursor-pointer ${
-                      sectorFilter === sec
-                        ? 'bg-[#b5ff00] text-[#090a0f] font-extrabold'
-                        : 'text-zinc-400 hover:text-white'
+                    className={`h-9 rounded-xl px-2.5 text-xs font-semibold border focus:outline-none focus:border-[#b5ff00] shrink-0 max-w-[140px] sm:max-w-[165px] cursor-pointer ${
+                      clubListingFilter !== 'ALL'
+                        ? 'bg-[#b5ff00]/15 border-[#b5ff00] text-[#b5ff00]'
+                        : 'bg-[#0b0c10] border-white/[0.08] text-zinc-200'
                     }`}
                   >
-                    {sec === 'ALL' ? 'Todos' : sec}
-                  </button>
-                ))}
-              </div>
+                    <option value="ALL">Status: Todos</option>
+                    <option value="LISTED_ANY">
+                      Listados ({clubListingCounts.listedAny})
+                    </option>
+                    <option value="LISTED_BUY">
+                      Compra ({clubListingCounts.listedBuy})
+                    </option>
+                    <option value="LISTED_LOAN">
+                      Empréstimo ({clubListingCounts.listedLoan})
+                    </option>
+                  </select>
+                )}
 
-              {/* Potential Stars Filter (6 equal columns) */}
-              <div
-                data-testid="market-star-filter"
-                aria-label="Filtrar por estrelas de potencial"
-                className="lg:col-span-5 grid grid-cols-6 gap-1 bg-[#0b0c10] p-1 rounded-xl border border-white/[0.07]"
-              >
-                {(
-                  [
-                    { val: 0, label: 'Todas' },
-                    { val: 3, label: '3★+' },
-                    { val: 3.5, label: '3.5★' },
-                    { val: 4, label: '4★+' },
-                    { val: 4.5, label: '4.5★' },
-                    { val: 5, label: '5★' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.val}
-                    type="button"
-                    onClick={() => setMinStarsFilter(opt.val)}
-                    title={
-                      opt.val === 0
-                        ? 'Mostrar todas as estrelas'
-                        : `Filtrar atletas com pelo menos ${opt.val} estrelas`
-                    }
-                    className={`min-w-0 py-1.5 px-1 rounded-lg text-[10px] sm:text-[11px] font-bold transition-colors flex items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
-                      minStarsFilter === opt.val
-                        ? opt.val === 0
-                          ? 'bg-white/[0.12] text-white font-extrabold'
-                          : 'bg-amber-400 text-[#090a0f] font-extrabold'
-                        : 'text-zinc-400 hover:text-amber-300'
-                    }`}
-                  >
-                    {opt.val === 0 && (
-                      <Star className="w-2.5 h-2.5 shrink-0 fill-amber-400 text-amber-400" />
-                    )}
-                    <span className="truncate">{opt.label}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Filters & Affordable Quick Actions (2 equal columns) */}
-              <div className="lg:col-span-3 grid grid-cols-2 gap-2">
                 <button
                   type="button"
+                  data-testid="market-filters-toggle-btn"
+                  aria-expanded={showAdvancedFilters}
                   onClick={() => setShowAdvancedFilters((v) => !v)}
-                  className={`py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold border transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  className={`h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold border transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                     showAdvancedFilters || activeAdvancedFilterCount > 0
                       ? 'bg-[#b5ff00]/15 border-[#b5ff00] text-[#b5ff00]'
                       : 'bg-[#0b0c10] border-white/[0.08] text-zinc-300 hover:text-white'
@@ -3863,90 +3701,45 @@ export const MarketView: React.FC<MarketViewProps> = ({
                       : ''}
                   </span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setOnlyAffordable((v) => !v)}
-                  className={`py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold border transition-colors flex items-center justify-center whitespace-nowrap cursor-pointer ${
-                    onlyAffordable
-                      ? 'bg-[#b5ff00] border-[#b5ff00] text-[#090a0f] font-extrabold'
-                      : 'bg-[#0b0c10] border-white/[0.08] text-zinc-300 hover:text-white'
-                  }`}
-                >
-                  {onlyAffordable ? '✓ Acessíveis' : 'Acessíveis'}
-                </button>
               </div>
-            </div>
 
-            {/* Row 3: Club Availability Filter Bar + Opponent Club Needs Radar Toggle (Zero Horizontal Overflow) */}
-            {subTab !== 'LIVRES' && (
-              <div className="pt-2.5 border-t border-white/[0.06] flex flex-col lg:flex-row lg:items-center justify-between gap-2">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
-                  <span className="hidden xl:inline text-[10px] font-mono uppercase tracking-wider text-zinc-400 shrink-0">
-                    Clubes:
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 w-full lg:max-w-2xl">
-                    {(
-                      [
-                        {
-                          id: 'ALL',
-                          label: 'Todos',
-                          badgeClass:
-                            'bg-[#b5ff00] text-[#090a0f] border-[#b5ff00] font-extrabold',
-                        },
-                        {
-                          id: 'LISTED_ANY',
-                          label: `Listados (${clubListingCounts.listedAny})`,
-                          badgeClass:
-                            'bg-[#b5ff00] text-[#090a0f] border-[#b5ff00] font-extrabold',
-                        },
-                        {
-                          id: 'LISTED_BUY',
-                          label: `Compra (${clubListingCounts.listedBuy})`,
-                          badgeClass:
-                            'bg-amber-400 text-[#090a0f] border-amber-400 font-extrabold',
-                        },
-                        {
-                          id: 'LISTED_LOAN',
-                          label: `Empréstimo (${clubListingCounts.listedLoan})`,
-                          badgeClass:
-                            'bg-sky-400 text-[#090a0f] border-sky-400 font-extrabold',
-                        },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setClubListingFilter(opt.id);
-                          if (opt.id === 'LISTED_LOAN') setDealMode('LOAN');
-                          if (opt.id === 'LISTED_BUY') setDealMode('BUY');
-                        }}
-                        className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors text-center truncate cursor-pointer ${
-                          clubListingFilter === opt.id
-                            ? opt.badgeClass
-                            : 'bg-[#0b0c10] border-white/[0.08] text-zinc-300 hover:text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+              {/* Position Quick Bar + Conditional Clear Filters Button */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex-1 lg:flex-none grid grid-cols-5 gap-0.5 bg-[#0b0c10] p-0.5 rounded-xl border border-white/[0.07] h-9">
+                  {(['ALL', 'GOL', 'DEF', 'MEI', 'ATA'] as const).map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => {
+                        setSectorFilter(sec);
+                        if (sec !== 'ALL') setPositionFilter('ALL');
+                      }}
+                      className={`px-2 sm:px-2.5 rounded-lg text-[11px] font-bold transition-colors text-center whitespace-nowrap cursor-pointer ${
+                        sectorFilter === sec
+                          ? 'bg-[#b5ff00] text-[#090a0f] font-extrabold'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {sec === 'ALL' ? 'Todos' : sec}
+                    </button>
+                  ))}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowClubRadar((v) => !v)}
-                  className={`w-full lg:w-auto px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    showClubRadar
-                      ? 'bg-[#b5ff00]/20 border-[#b5ff00] text-[#b5ff00]'
-                      : 'bg-[#0b0c10] border-white/[0.08] text-zinc-300 hover:text-white'
-                  }`}
-                >
-                  {showClubRadar ? 'Ocultar Radar IA' : 'Radar Clubes IA'}
-                </button>
+                {hasAnyActiveFilter && (
+                  <button
+                    type="button"
+                    data-testid="market-clear-filters-btn"
+                    onClick={handleResetFilters}
+                    title="Limpar todos os filtros ativos"
+                    className="h-9 px-2.5 rounded-xl text-[11px] font-bold bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3 shrink-0" />
+                    <span className="hidden sm:inline">Limpar filtros</span>
+                    <span className="sm:hidden">Limpar</span>
+                  </button>
+                )}
               </div>
-            )}
+            </div>
 
             {/* Collapsible Opponent Clubs Strategic Radar (Purchases, Sales, Loans & Positional Needs) */}
             {showClubRadar && subTab !== 'LIVRES' && (
@@ -4112,9 +3905,119 @@ export const MarketView: React.FC<MarketViewProps> = ({
               </div>
             )}
 
-            {/* Expandable Advanced Filters Grid (Position, Price Range, OVR/Skill Level, Specific Attribute, Age, Difficulty) */}
+            {/* On-Demand Expandable Filters Drawer (Collapsed by default on both Desktop & Mobile) */}
             {showAdvancedFilters && (
-              <div className="pt-3 border-t border-white/[0.07] space-y-3">
+              <div
+                data-testid="market-advanced-filters"
+                className="pt-3 border-t border-white/[0.07] space-y-3"
+              >
+                {/* Drawer Top Row: League Scope, Sort, Stars & Affordable */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
+                  {subTab === 'NACIONAL_LIB' && (
+                    <select
+                      aria-label="Filtrar competição"
+                      value={domesticScope}
+                      onChange={(e) =>
+                        setDomesticScope(e.target.value as DomesticScopeFilter)
+                      }
+                      className="lg:col-span-3 h-9 bg-[#0b0c10] border border-white/10 rounded-xl px-2.5 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
+                    >
+                      <option value="ALL">Todas Ligas (A/B/Lib)</option>
+                      <option value="SERIE_A">Série A</option>
+                      <option value="SERIE_B">Série B</option>
+                      <option value="LIBERTADORES">Libertadores</option>
+                    </select>
+                  )}
+
+                  {subTab === 'INTERNACIONAL' && (
+                    <select
+                      aria-label="Filtrar liga internacional"
+                      value={intlScope}
+                      onChange={(e) =>
+                        setIntlScope(e.target.value as IntlScopeFilter)
+                      }
+                      className="lg:col-span-3 h-9 bg-[#0b0c10] border border-white/10 rounded-xl px-2.5 text-xs text-white focus:outline-none focus:border-[#b5ff00]"
+                    >
+                      <option value="ALL">Todas Internacionais</option>
+                      <option value="PREMIER_LEAGUE">Premier League (20)</option>
+                      <option value="LA_LIGA">La Liga (20)</option>
+                      <option value="BUNDESLIGA">Bundesliga (18)</option>
+                      <option value="SERIE_A_IT">Serie A Italiana (20)</option>
+                      <option value="LIGUE_1">Ligue 1 (18)</option>
+                      <option value="LIGA_PORTUGAL">Liga Portugal (18)</option>
+                      <option value="CHAMPIONS">Champions League (16)</option>
+                      <option value="MUNDIAL_OUTROS">Mundial & Outros</option>
+                    </select>
+                  )}
+
+                  <select
+                    aria-label="Ordenar mercado"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortKey)}
+                    className={`${
+                      subTab === 'NACIONAL_LIB' || subTab === 'INTERNACIONAL'
+                        ? 'lg:col-span-3'
+                        : 'lg:col-span-6'
+                    } h-9 bg-[#0b0c10] border border-white/10 rounded-xl px-2.5 text-xs text-white focus:outline-none focus:border-[#b5ff00]`}
+                  >
+                    <option value="OVR_DESC">Ordenar: Maior OVR</option>
+                    <option value="STARS_DESC">Ordenar: Maior Potencial (★)</option>
+                    <option value="EASIEST">Ordenar: Menor Dificuldade</option>
+                    <option value="FEE_ASC">Ordenar: Menor Preço</option>
+                    <option value="FEE_DESC">Ordenar: Maior Preço</option>
+                    <option value="SALARY_ASC">Ordenar: Menor Salário</option>
+                    <option value="AGE_ASC">Ordenar: Mais Jovens</option>
+                    <option value="OVR_ASC">Ordenar: Menor OVR</option>
+                  </select>
+
+                  <div
+                    data-testid="market-star-filter"
+                    aria-label="Filtrar por estrelas de potencial"
+                    className="lg:col-span-4 grid grid-cols-6 gap-0.5 bg-[#0b0c10] p-0.5 rounded-xl border border-white/[0.07] h-9"
+                  >
+                    {(
+                      [
+                        { val: 0, label: 'Todas' },
+                        { val: 3, label: '3★+' },
+                        { val: 3.5, label: '3.5★' },
+                        { val: 4, label: '4★+' },
+                        { val: 4.5, label: '4.5★' },
+                        { val: 5, label: '5★' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => setMinStarsFilter(opt.val)}
+                        className={`min-w-0 rounded-lg text-[10px] font-bold transition-colors flex items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer ${
+                          minStarsFilter === opt.val
+                            ? opt.val === 0
+                              ? 'bg-white/[0.12] text-white font-extrabold'
+                              : 'bg-amber-400 text-[#090a0f] font-extrabold'
+                            : 'text-zinc-400 hover:text-amber-300'
+                        }`}
+                      >
+                        {opt.val === 0 && (
+                          <Star className="w-2.5 h-2.5 shrink-0 fill-amber-400 text-amber-400" />
+                        )}
+                        <span className="truncate">{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setOnlyAffordable((v) => !v)}
+                    className={`lg:col-span-2 h-9 px-2.5 rounded-xl text-xs font-bold border transition-colors flex items-center justify-center whitespace-nowrap cursor-pointer ${
+                      onlyAffordable
+                        ? 'bg-[#b5ff00] border-[#b5ff00] text-[#090a0f] font-extrabold'
+                        : 'bg-[#0b0c10] border-white/10 text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    {onlyAffordable ? '✓ Acessíveis' : 'Acessíveis'}
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-2.5">
                   {/* 1. Exact Position Filter */}
                   <div>
@@ -4356,15 +4259,18 @@ export const MarketView: React.FC<MarketViewProps> = ({
 
           {/* 2-Column Workspace */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {/* Players List */}
-            <div className="xl:col-span-7 bg-[#14171f] border border-white/[0.07] rounded-[28px] overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-white/[0.07] flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 font-semibold text-white">
-                  <Globe2 className="w-4 h-4 text-[#b5ff00]" />
-                  <span>{filteredListings.length} atletas encontrados</span>
+            {/* Compact Market Players List (Unified Squad Style) */}
+            <div
+              data-testid="market-compact-list"
+              className="xl:col-span-7 bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] overflow-hidden"
+            >
+              <div className="px-3.5 sm:px-5 py-2.5 border-b border-white/[0.07] bg-[#0b0c10]/70 flex items-center justify-between text-[11px] font-display font-extrabold uppercase tracking-wider text-zinc-400">
+                <div className="flex items-center gap-2 text-white">
+                  <Globe2 className="w-3.5 h-3.5 text-[#b5ff00]" />
+                  <span>{filteredListings.length} atletas</span>
                 </div>
-                <span className="text-[11px] text-zinc-400">
-                  Clique para abrir proposta e comparar níveis
+                <span className="font-mono font-normal normal-case tracking-normal text-zinc-400">
+                  Toque para negociar
                 </span>
               </div>
 
@@ -4374,7 +4280,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
                   <button
                     type="button"
                     onClick={handleResetFilters}
-                    className="px-4 py-1.5 rounded-full bg-[#b5ff00] text-[#090a0f] font-bold text-xs"
+                    className="h-8 px-4 rounded-xl bg-[#b5ff00] text-[#090a0f] font-bold text-xs cursor-pointer"
                   >
                     Restaurar Filtros
                   </button>
@@ -4402,6 +4308,7 @@ export const MarketView: React.FC<MarketViewProps> = ({
                     return (
                       <div
                         key={item.player.id}
+                        data-testid="market-compact-row"
                         role="button"
                         tabIndex={0}
                         onClick={() => handleSelectListing(item)}
@@ -4411,44 +4318,38 @@ export const MarketView: React.FC<MarketViewProps> = ({
                             handleSelectListing(item);
                           }
                         }}
-                        className={`w-full text-left px-3 sm:px-5 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 sm:gap-3 cursor-pointer active:scale-[0.99] transition-all ${
+                        className={`w-full min-h-[52px] text-left px-3 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-3 cursor-pointer transition-colors group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#b5ff00] ${
                           isSelected
-                            ? 'bg-[#b5ff00]/10 border-l-2 border-l-[#b5ff00]'
-                            : 'hover:bg-white/[0.03]'
+                            ? 'bg-[#b5ff00]/12'
+                            : 'hover:bg-white/[0.04] active:bg-white/[0.07]'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0b0c10] border border-white/[0.08] flex flex-col items-center justify-center shrink-0">
-                            <span className="font-mono tabular-nums text-xs sm:text-sm font-extrabold text-[#b5ff00] leading-none">
-                              {item.ovr}
-                            </span>
-                            <span className="text-[9px] font-mono text-zinc-400 mt-0.5 leading-none">
-                              {item.player.position}
-                            </span>
-                          </div>
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <PositionPill position={item.player.position} size="sm" />
 
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-semibold text-xs sm:text-sm text-white truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`font-display font-extrabold text-sm sm:text-[15px] uppercase tracking-wide truncate transition-colors ${
+                                  isSelected
+                                    ? 'text-[#b5ff00]'
+                                    : 'text-white group-hover:text-[#b5ff00]'
+                                }`}
+                              >
                                 {item.player.name}
                               </span>
-                              <StarRating
-                                player={item.player}
-                                ovr={item.ovr}
-                                clubReputation={
-                                  item.originClub?.reputation ?? userClub.reputation
-                                }
-                                size="xs"
-                              />
+                              <span className="font-mono text-[11px] font-bold text-zinc-400 tabular-nums shrink-0">
+                                {item.player.age}a
+                              </span>
                               {item.isTransferListed && (
                                 <span
                                   title={
                                     item.listingReason ||
                                     'Colocado à venda pelo clube de origem'
                                   }
-                                  className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[9px] font-mono font-extrabold shrink-0"
+                                  className="text-[10px] font-mono font-bold text-amber-300 shrink-0 hidden sm:inline"
                                 >
-                                  LISTADO P/ COMPRA
+                                  · À venda
                                 </span>
                               )}
                               {item.isLoanListed && (
@@ -4457,13 +4358,14 @@ export const MarketView: React.FC<MarketViewProps> = ({
                                     item.listingReason ||
                                     'Disponibilizado para empréstimo pelo clube de origem'
                                   }
-                                  className="px-1.5 py-0.5 rounded bg-sky-400/15 border border-sky-400/40 text-sky-300 text-[9px] font-mono font-extrabold shrink-0"
+                                  className="text-[10px] font-mono font-bold text-sky-300 shrink-0 hidden sm:inline"
                                 >
-                                  LISTADO P/ EMPRÉSTIMO
+                                  · Emp.
                                 </span>
                               )}
                               {keyAttributeFilter !== 'NONE' && (
-                                <span className="px-1.5 py-0.5 rounded bg-[#b5ff00]/15 text-[#b5ff00] text-[10px] font-mono font-bold shrink-0">
+                                <span className="text-[10px] font-mono font-bold text-[#b5ff00] shrink-0">
+                                  ·{' '}
                                   {
                                     ATTRIBUTE_OPTIONS.find(
                                       (a) => a.key === keyAttributeFilter
@@ -4472,24 +4374,9 @@ export const MarketView: React.FC<MarketViewProps> = ({
                                   {item.player.attributes[keyAttributeFilter]}
                                 </span>
                               )}
-                              {rowNegInfo.isBlocked && (
-                                <span
-                                  title={`Negociação bloqueada até ${rowNegInfo.blockedUntilDateLabel}`}
-                                  className="text-[10px] font-mono text-rose-400 font-semibold shrink-0"
-                                >
-                                  · Negociação bloqueada
-                                </span>
-                              )}
-                              {!rowNegInfo.isBlocked && ev.isBlocked && (
-                                <span
-                                  title={ev.blockReason || undefined}
-                                  className="text-[10px] font-mono text-rose-400 shrink-0"
-                                >
-                                  · Acima teto
-                                </span>
-                              )}
                             </div>
-                            <div className="text-[10px] sm:text-[11px] text-zinc-400 truncate mt-0.5 flex items-center gap-1.5">
+
+                            <div className="text-[11px] text-zinc-400 truncate flex items-center gap-1.5 mt-0.5">
                               {item.originClub && (
                                 <ClubBadge
                                   clubId={item.originClub.id}
@@ -4500,44 +4387,46 @@ export const MarketView: React.FC<MarketViewProps> = ({
                                 />
                               )}
                               <span className="truncate">
-                                {item.player.age}a ·{' '}
                                 {item.originClub
                                   ? item.originClub.shortName
                                   : 'Agente Livre'}
                                 {' · '}
-                                <span className={`font-bold ${diffStyle.text}`}>
-                                  {ev.level} ({ev.acceptanceChance}%)
+                                <span className={`font-semibold ${diffStyle.text}`}>
+                                  {ev.acceptanceChance}%
                                 </span>
+                                {rowNegInfo.isBlocked && (
+                                  <span className="text-rose-400 font-semibold">
+                                    {' '}
+                                    · Bloq.
+                                  </span>
+                                )}
+                                {!rowNegInfo.isBlocked && ev.isBlocked && (
+                                  <span className="text-rose-400">
+                                    {' '}
+                                    · Teto
+                                  </span>
+                                )}
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0 flex items-center gap-2 sm:gap-3">
-                          <div>
-                            <div className="font-mono tabular-nums text-xs font-bold text-white">
+                        <div className="shrink-0 flex items-center gap-2 sm:gap-3">
+                          <div className="text-right font-mono tabular-nums">
+                            <div className="text-xs font-bold text-white leading-tight">
                               {feeDisplay}
                             </div>
-                            <div className="text-[10px] sm:text-[11px] font-mono tabular-nums text-zinc-400">
+                            <div className="text-[10px] text-zinc-400 leading-tight">
                               {formatCompactBRL(
                                 subTab === 'EMPRESTIMOS'
                                   ? Math.round(item.player.salary * 0.75)
                                   : item.player.salary
                               )}
-                              /mês
+                              /m
                             </div>
                           </div>
 
-                          <div className="hidden sm:block text-right min-w-[82px]">
-                            <div
-                              className={`text-[11px] font-bold ${diffStyle.text}`}
-                            >
-                              {ev.level}
-                            </div>
-                            <div className="text-[10px] font-mono tabular-nums text-zinc-500">
-                              {ev.acceptanceChance}% aceite
-                            </div>
-                          </div>
+                          <OvrValuePill ovr={item.ovr} size="sm" />
 
                           {onToggleWatchPlayer && (
                             <button
@@ -4556,10 +4445,10 @@ export const MarketView: React.FC<MarketViewProps> = ({
                                   ? `Remover ${item.player.name} dos observados`
                                   : `Observar ${item.player.name}`
                               }
-                              className={`p-1.5 rounded-full border transition-colors shrink-0 ${
+                              className={`w-7 h-7 rounded-lg border inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                                 isWatched
                                   ? 'bg-[#b5ff00]/20 border-[#b5ff00]/60 text-[#b5ff00]'
-                                  : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-[#b5ff00] hover:border-[#b5ff00]/40'
+                                  : 'bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-[#b5ff00] hover:border-[#b5ff00]/40'
                               }`}
                             >
                               {isWatched ? (
@@ -4569,8 +4458,6 @@ export const MarketView: React.FC<MarketViewProps> = ({
                               )}
                             </button>
                           )}
-
-                          <ArrowUpRight className="w-4 h-4 text-zinc-500 shrink-0" />
                         </div>
                       </div>
                     );

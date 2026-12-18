@@ -13,14 +13,15 @@ import {
   Save,
   Check,
   FolderOpen,
+  ArrowLeft,
   ArrowLeftRight,
-  FastForward,
   GraduationCap,
   Cloud,
   UserCheck,
   CheckCircle2,
   AlertTriangle,
   X,
+  MoreHorizontal,
 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './firebase';
@@ -227,6 +228,29 @@ export default function App() {
   >('idle');
   const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
+  const [isUtilityMenuOpen, setIsUtilityMenuOpen] = useState<boolean>(false);
+  const utilityMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isUtilityMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        utilityMenuRef.current &&
+        !utilityMenuRef.current.contains(e.target as Node)
+      ) {
+        setIsUtilityMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsUtilityMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isUtilityMenuOpen]);
 
   // Global Viewport-Fixed Action Feedback Toast (always visible in mobile field of view)
   const [actionToast, setActionToast] = useState<{
@@ -2415,6 +2439,49 @@ export default function App() {
 
       const subEventText = `${prev.minute}' — Substituição no ${userClub.shortName}: Sai #${starterOut.number} ${starterOut.name} (${Math.round(starterOut.condition)}%) e entra #${reserveIn.number} ${reserveIn.name} (${Math.round(reserveIn.condition)}%).`;
 
+      const userTeamSide: 'HOME' | 'AWAY' = prev.isUserHome ? 'HOME' : 'AWAY';
+      const existingOutToken = (
+        prev.isUserHome ? prev.homeTokens : prev.awayTokens
+      ).find((t) => t.id === starterOut.id);
+      const nextPerformances = { ...(prev.playerPerformances || {}) };
+      const existingOutPerf = nextPerformances[starterOut.id];
+      if (existingOutPerf) {
+        nextPerformances[starterOut.id] = {
+          ...existingOutPerf,
+          subbedOutMinute: prev.minute,
+          minutesPlayed: Math.max(
+            existingOutPerf.minutesPlayed,
+            prev.minute - (existingOutPerf.subbedInMinute ?? 0)
+          ),
+          condition: existingOutToken?.condition ?? existingOutPerf.condition,
+        };
+      }
+      nextPerformances[reserveIn.id] = {
+        playerId: reserveIn.id,
+        team: userTeamSide,
+        number: reserveIn.number,
+        name: reserveIn.name,
+        shortName,
+        sector: reserveIn.sector,
+        ovr: reserveOvr,
+        roleCode: role.shortCode,
+        started: false,
+        subbedInMinute: prev.minute,
+        minutesPlayed: 0,
+        goals: 0,
+        assists: 0,
+        shots: 0,
+        shotsOnTarget: 0,
+        xg: 0,
+        keyPasses: 0,
+        tackles: 0,
+        saves: 0,
+        yellowCards: 0,
+        rating: 6.7,
+        condition: reserveIn.condition,
+        injuredInMatch: false,
+      };
+
       return {
         ...prev,
         substitutionsMade: prev.substitutionsMade + 1,
@@ -2424,6 +2491,7 @@ export default function App() {
         awayTokens: !prev.isUserHome
           ? replaceToken(prev.awayTokens)
           : prev.awayTokens,
+        playerPerformances: nextPerformances,
         lastActionLabel: subEventText,
         events: [
           {
@@ -4954,8 +5022,8 @@ export default function App() {
   if (activeTab === 'match') {
     return (
       <div className="min-h-screen bg-[#0b0c10] text-zinc-100 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 lg:h-16 bg-[#0b0c10]/95 border-b border-white/[0.08] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 h-14 lg:h-16 bg-[#0b0c10]/95 backdrop-blur-md border-b border-white/[0.08] px-3.5 sm:px-6 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <ClubBadge
               clubId={userClub.id}
               abbr={userClub.abbr}
@@ -4964,30 +5032,40 @@ export default function App() {
               size="header"
             />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-[#b5ff00] text-[#090a0f] text-[10px] font-mono font-extrabold uppercase tracking-wider">
-                  Dia de Jogo
-                </span>
-                <h1 className="font-display text-base sm:text-xl font-extrabold uppercase tracking-tight text-white truncate">
-                  {homeClub.shortName} vs {awayClub.shortName}
-                </h1>
-              </div>
-              <div className="text-[11px] text-zinc-400 font-mono truncate">
+              <h1 className="font-display text-base sm:text-xl font-extrabold uppercase tracking-tight text-white truncate leading-none">
+                {homeClub.shortName} vs {awayClub.shortName}
+              </h1>
+              <div className="text-[11px] text-zinc-400 font-mono truncate mt-0.5">
+                <span className="text-[#b5ff00] font-semibold">Dia de Jogo</span>
+                {' · '}
                 {formatCalendarDate(dayOffset, currentYear)} · {homeClub.stadium}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={handlePrimaryHeaderAction}
-              className="px-4 py-2 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1.5 whitespace-nowrap shadow-md"
-            >
-              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-              <span className="hidden sm:inline">{primaryActionLabel}</span>
-              <span className="sm:hidden">{mobilePrimaryActionLabel}</span>
-            </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {matchState.phase === 'PRE_MATCH' ? (
+              <button
+                type="button"
+                data-testid="match-exit-prematch-btn"
+                onClick={() => setActiveTab('inbox')}
+                className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border border-white/10 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
+                <span className="hidden sm:inline">Voltar à Preparação</span>
+                <span className="sm:hidden">Voltar</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handlePrimaryHeaderAction}
+                className="min-h-[36px] px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1.5 whitespace-nowrap shadow-sm cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span className="hidden sm:inline">{primaryActionLabel}</span>
+                <span className="sm:hidden">{mobilePrimaryActionLabel}</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -5113,101 +5191,14 @@ export default function App() {
             })}
           </nav>
         </div>
-
-        {/* Sidebar Bottom Next Match Card + Career Save / Menu Controls */}
-        <div className="p-3.5 space-y-2.5">
-          <div className="p-4 rounded-2xl border border-[#b5ff00]/25 bg-[#0b0c10] space-y-2.5">
-            <div className="flex items-center justify-between text-[11px] text-zinc-400">
-              <span>{isSeasonFinished ? `Temporada ${currentYear}` : 'Momento de Partida'}</span>
-              <span className="font-mono font-bold text-[#b5ff00] truncate max-w-[130px]">
-                {isSeasonFinished
-                  ? 'Concluída'
-                  : currentCalendarStep.competition === 'COPA_DO_BRASIL'
-                  ? `CdB · ${currentCalendarStep.copaStage}`
-                  : currentCalendarStep.competition === 'LIBERTADORES'
-                  ? `Lib · ${currentCalendarStep.libStage === 'Grupos' ? `G${currentCalendarStep.libGroupRound}` : currentCalendarStep.libStage}`
-                  : currentCalendarStep.competition === 'CHAMPIONS_LEAGUE'
-                  ? `UCL · ${currentCalendarStep.uclStage}`
-                  : `${currentRound}ª Rodada`}
-              </span>
-            </div>
-            <div className="font-display text-base font-extrabold uppercase tracking-tight text-white truncate">
-              {isSeasonFinished
-                ? `${userRank}º · ${userLeagueShort}`
-                : `${homeClub.shortName} vs ${awayClub.shortName}`}
-            </div>
-            <div className="text-[11px] text-zinc-400 truncate">
-              {isSeasonFinished
-                ? 'Todas as competições encerradas'
-                : homeClub.stadium}
-            </div>
-            {isSeasonFinished ? (
-              <button
-                type="button"
-                onClick={handleOpenSeasonEndModal}
-                className="w-full py-2 px-2.5 rounded-xl text-[11px] font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center justify-center gap-1"
-              >
-                <Trophy className="w-3 h-3 shrink-0" />
-                <span>Resumo {currentYear} / Novo Ano</span>
-              </button>
-            ) : (
-              <div className="grid grid-cols-2 gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={handleEnterMatchMoment}
-                  className="py-2 px-2.5 rounded-xl text-[11px] font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center justify-center gap-1"
-                >
-                  <Play className="w-3 h-3 fill-current shrink-0" />
-                  <span>Ver Jogo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleQuickSimulateFromOutside}
-                  className="py-2 px-2.5 rounded-xl text-[11px] font-extrabold bg-white hover:bg-zinc-200 text-[#090a0f] transition-colors flex items-center justify-center gap-1"
-                >
-                  <FastForward className="w-3 h-3 shrink-0" />
-                  <span>Simular</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handleManualSave}
-              className={`py-2.5 px-3 rounded-full text-xs font-bold border transition-colors flex items-center justify-center gap-1.5 ${
-                saveSuccessFlash
-                  ? 'bg-[#b5ff00] text-[#090a0f] border-[#b5ff00]'
-                  : 'bg-[#14171f] hover:bg-white/[0.08] text-white border-white/10'
-              }`}
-            >
-              {saveSuccessFlash ? (
-                <Check className="w-3.5 h-3.5" />
-              ) : (
-                <Save className="w-3.5 h-3.5 text-[#b5ff00]" />
-              )}
-              <span>{saveSuccessFlash ? 'Salvo!' : 'Salvar'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleReturnToHub}
-              className="py-2.5 px-3 rounded-full text-xs font-bold bg-[#14171f] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/10 transition-colors flex items-center justify-center gap-1.5"
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-[#b5ff00]" />
-              <span>Saves</span>
-            </button>
-          </div>
-        </div>
       </aside>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Persistent Top Header Bar */}
-        <header className="sticky top-0 z-30 h-13 lg:h-16 bg-[#0b0c10]/95 border-b border-white/[0.07] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-          {/* Left: Club Name & League Status */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
+        {/* Persistent Top Header Bar (Clean 3-Zone Contract) */}
+        <header className="sticky top-0 z-50 h-13 lg:h-15 bg-[#0b0c10]/95 backdrop-blur-md border-b border-white/[0.07] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+          {/* Zone 1: Club Identity & Compact Rank */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
             <ClubBadge
               clubId={userClub.id}
               abbr={userClub.abbr}
@@ -5216,82 +5207,58 @@ export default function App() {
               size="header"
             />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                <h1 className="font-display text-sm sm:text-base lg:text-lg font-extrabold uppercase tracking-tight text-white truncate">
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="font-display text-sm sm:text-base lg:text-lg font-extrabold uppercase tracking-tight text-white truncate leading-none">
                   {userClub.name}
                 </h1>
-                <span className="text-xs text-zinc-400 font-mono hidden xl:inline whitespace-nowrap shrink-0">
-                  · {userRank}º {userLeagueShort}
+                <span className="hidden md:inline text-xs text-zinc-400 font-mono tabular-nums whitespace-nowrap shrink-0">
+                  · {userRank}º {userLeagueShort} · {userClub.formation}
                 </span>
               </div>
-              {/* Mobile compact status line */}
-              <div className="text-[10px] text-zinc-400 font-mono tabular-nums truncate md:hidden">
-                {formatCalendarDate(dayOffset, currentYear).split(',')[1]?.trim()} ·{' '}
+              {/* Mobile single-line telemetry */}
+              <div className="text-[10px] text-zinc-400 font-mono tabular-nums truncate md:hidden mt-0.5">
+                {formatCalendarDate(dayOffset, currentYear)
+                  .split(',')[1]
+                  ?.trim()
+                  .replace(/\s+\d{4}$/, '')}{' '}
+                ·{' '}
                 <span className="text-[#b5ff00] font-bold">
                   {formatCompactBRL(userClub.cashBalance)}
-                </span>{' '}
-                · {userRank}º {userLeagueShort}
-              </div>
-              {/* Desktop status line */}
-              <div className="hidden md:block text-xs text-zinc-400 truncate">
-                {userClub.stadium} · Esquema {userClub.formation} (
-                {userClub.instructions.mentality})
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Right: Calendar Date, Cash Balance, Board Confidence, Save/Hub Actions & Primary Pill */}
-          <div className="flex items-center gap-1.5 sm:gap-3 lg:gap-4 shrink-0">
-            {/* Data atual do calendário (atalho para o Calendário Anual) */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('calendar')}
-              title={`Abrir Calendário Anual ${currentYear}`}
-              className="hidden md:flex items-center gap-2 text-xs text-left hover:bg-white/[0.05] px-2.5 py-1.5 rounded-xl transition-colors"
-            >
-              <Calendar className="w-4 h-4 text-[#b5ff00]" />
-              <div>
-                <div className="text-[10px] text-zinc-400 leading-none">
-                  Calendário Oficial
-                </div>
-                <div className="font-mono tabular-nums font-semibold text-white mt-0.5">
+          {/* Zone 2 & 3: Clean Metrics (Desktop) + Save, Utility Menu & Single Primary CTA */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Desktop Clean Unboxed Date & Cash Metrics */}
+            <div className="hidden md:flex items-center gap-4 text-xs font-mono tabular-nums pr-2 border-r border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setActiveTab('calendar')}
+                title={`Abrir Calendário Anual ${currentYear}`}
+                className="flex items-center gap-1.5 text-zinc-300 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
+                <span className="font-semibold">
                   {formatCalendarDate(dayOffset, currentYear)}
-                </div>
-              </div>
-            </button>
+                </span>
+              </button>
 
-            {/* Saldo em Caixa */}
-            <div className="hidden xl:flex items-center gap-2 text-xs border-l border-white/[0.08] pl-4">
-              <Wallet className="w-4 h-4 text-[#b5ff00]" />
-              <div>
-                <div className="text-[10px] text-zinc-400 leading-none">
-                  Saldo em Caixa
-                </div>
-                <div className="font-mono tabular-nums font-bold text-[#b5ff00] mt-0.5">
+              <button
+                type="button"
+                onClick={() => setActiveTab('finances')}
+                title="Abrir Finanças do Clube"
+                className="flex items-center gap-1.5 text-[#b5ff00] hover:text-[#c8ff33] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Wallet className="w-3.5 h-3.5 shrink-0" />
+                <span className="font-bold">
                   {formatCompactBRL(userClub.cashBalance)}
-                </div>
-              </div>
+                </span>
+              </button>
             </div>
 
-            {/* Confiança da Diretoria (%) */}
-            <div className="hidden lg:flex items-center gap-2 text-xs border-l border-white/[0.08] pl-4">
-              <ShieldCheck className="w-4 h-4 text-[#b5ff00]" />
-              <div>
-                <div className="text-[10px] text-zinc-400 leading-none">
-                  Confiança da Diretoria
-                </div>
-                <div className="font-mono tabular-nums font-semibold text-white mt-0.5">
-                  {userClub.boardConfidence}%
-                </div>
-              </div>
-            </div>
-
-            {/* Alternador de Moeda (Real R$ / Euro €) - Visível em telas sm+ no topo; no mobile fica integrado em Mercado/Finanças */}
-            <div className="hidden sm:flex items-center">
-              <CurrencyToggle />
-            </div>
-
-            {/* Quick Save Pill */}
+            {/* Quick Save Button */}
             <button
               type="button"
               onClick={handleManualSave}
@@ -5301,10 +5268,10 @@ export default function App() {
                   ? 'Salvar alterações da carreira'
                   : 'Salvar carreira'
               }
-              className={`p-2 sm:px-3 sm:py-1.5 lg:px-3.5 lg:py-2 rounded-full text-xs font-bold border transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+              className={`min-h-[36px] min-w-[36px] px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 saveSuccessFlash
                   ? 'bg-[#b5ff00] text-[#090a0f] border-[#b5ff00]'
-                  : 'bg-[#14171f] hover:bg-white/[0.08] text-white border-white/10'
+                  : 'bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border-white/[0.09]'
               }`}
             >
               {saveSuccessFlash ? (
@@ -5312,61 +5279,111 @@ export default function App() {
               ) : (
                 <Save className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
               )}
-              <span className="hidden sm:inline">
-                {saveSuccessFlash ? 'Salvo ✓' : 'Salvar'}
+              <span className="hidden lg:inline">
+                {saveSuccessFlash ? 'Salvo' : 'Salvar'}
               </span>
               {hasUnsavedChanges && !saveSuccessFlash && (
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+                />
               )}
             </button>
 
-            {/* Cloud Account & Multi-Device Sync Button */}
-            <button
-              type="button"
-              onClick={() => setIsAccountModalOpen(true)}
-              data-testid="open-account-modal-header-btn"
-              aria-label="Conta e sincronização na nuvem"
-              title={
-                currentUser
-                  ? `Conectado: ${currentUser.displayName || currentUser.email}`
-                  : 'Entrar ou Criar Conta para sincronizar em múltiplos dispositivos'
-              }
-              className={`p-2 sm:px-3 sm:py-1.5 rounded-full text-xs font-bold border transition-colors flex items-center gap-1.5 whitespace-nowrap active:scale-95 ${
-                currentUser
-                  ? 'bg-[#b5ff00]/10 hover:bg-[#b5ff00]/20 text-[#b5ff00] border-[#b5ff00]/35'
-                  : 'bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border-white/10'
-              }`}
-            >
-              {currentUser ? (
-                <UserCheck className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
-              ) : (
-                <Cloud className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
+            {/* Compact Utility Menu Popover (Account, Currency, PWA Install, Saves, Board Trust) */}
+            <div ref={utilityMenuRef} className="relative">
+              <button
+                type="button"
+                data-testid="header-utility-menu-btn"
+                aria-label="Mais opções e conta"
+                aria-expanded={isUtilityMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setIsUtilityMenuOpen((prev) => !prev)}
+                className={`min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                  isUtilityMenuOpen
+                    ? 'bg-white/[0.12] text-white border-white/25'
+                    : 'bg-[#14171f] hover:bg-white/[0.08] text-zinc-300 hover:text-white border-white/[0.09]'
+                }`}
+              >
+                <MoreHorizontal className="w-4 h-4 shrink-0" />
+                {currentUser && (
+                  <span
+                    title="Conta na nuvem conectada"
+                    className="w-1.5 h-1.5 rounded-full bg-[#b5ff00] shrink-0"
+                  />
+                )}
+              </button>
+
+              {isUtilityMenuOpen && (
+                <div
+                  role="menu"
+                  data-testid="header-utility-popover"
+                  className="absolute right-0 mt-2 w-60 bg-[#14171f] border border-white/[0.12] rounded-2xl shadow-2xl p-2 space-y-1 z-[70]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="open-account-modal-header-btn"
+                    onClick={() => {
+                      setIsUtilityMenuOpen(false);
+                      setIsAccountModalOpen(true);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-left text-zinc-200 hover:bg-white/[0.06] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {currentUser ? (
+                        <UserCheck className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
+                      ) : (
+                        <Cloud className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {currentUser
+                          ? currentUser.displayName?.split(' ')[0] || 'Conta Nuvem'
+                          : 'Conta & Nuvem'}
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-mono text-zinc-400">
+                      {currentUser ? 'Ativa' : 'Entrar'}
+                    </span>
+                  </button>
+
+                  <div className="px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs text-zinc-300">
+                    <span>Moeda</span>
+                    <CurrencyToggle compact />
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsUtilityMenuOpen(false);
+                      handleReturnToHub();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-left text-zinc-200 hover:bg-white/[0.06] flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5 text-[#b5ff00] shrink-0" />
+                    <span>Trocar Save / Menu</span>
+                  </button>
+
+                  <PWAInstallButton variant="menu" />
+
+                  <div className="mt-1 pt-2 px-3 pb-1 border-t border-white/[0.07] flex items-center justify-between text-[11px] font-mono text-zinc-400 tabular-nums">
+                    <span className="flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#b5ff00]" />
+                      Diretoria
+                    </span>
+                    <strong className="text-white">
+                      {userClub.boardConfidence}%
+                    </strong>
+                  </div>
+                </div>
               )}
-              <span className="hidden md:inline max-w-[96px] truncate">
-                {currentUser
-                  ? currentUser.displayName?.split(' ')[0] || 'Nuvem ✓'
-                  : 'Conta'}
-              </span>
-            </button>
+            </div>
 
-            {/* PWA Install Button (hidden automatically when already in standalone mode) */}
-            <PWAInstallButton variant="header" />
-
-            {/* Mobile/Compact Return to Career Hub Button */}
-            <button
-              type="button"
-              onClick={handleReturnToHub}
-              aria-label="Voltar aos slots e saves"
-              title="Voltar ao menu de saves"
-              className="lg:hidden p-2 rounded-full bg-[#14171f] hover:bg-white/[0.08] text-zinc-300 border border-white/10 transition-colors"
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-[#b5ff00]" />
-            </button>
-
-            {/* Dynamic Primary Action Button */}
+            {/* Single Primary Action CTA */}
             <button
               onClick={handlePrimaryHeaderAction}
-              className="px-3.5 py-2 lg:px-5 lg:py-2.5 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1.5 lg:gap-2 whitespace-nowrap shadow-md"
+              className="min-h-[36px] px-3.5 py-2 lg:px-4 lg:py-2 rounded-xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] active:scale-[0.98] text-[#090a0f] transition-all flex items-center gap-1.5 whitespace-nowrap shadow-sm cursor-pointer"
             >
               <Play className="w-3 h-3 lg:w-3.5 lg:h-3.5 fill-current shrink-0" />
               <span className="hidden sm:inline">{primaryActionLabel}</span>
@@ -5378,11 +5395,11 @@ export default function App() {
 
         {/* Active Module Viewport */}
         <main className="flex-1 p-3.5 sm:p-5 lg:p-6 pb-24 lg:pb-6 overflow-y-auto overflow-x-hidden">
-          {/* Unified Sub-Navigation Bar for Football Department Hub (Elenco | Táticas | Base) */}
+          {/* Mobile/Tablet Sub-Navigation Bar for Football Department Hub (Elenco | Táticas | Base) — hidden on lg+ since Desktop Sidebar already shows sub-items */}
           {isFootballHubActive && (
             <div
               data-testid="football-subnav"
-              className="mb-4 bg-[#14171f] border border-white/[0.08] p-1.5 rounded-2xl shadow-lg"
+              className="lg:hidden mb-4 bg-[#14171f] border border-white/[0.08] p-1 rounded-2xl"
             >
               <div className="grid grid-cols-3 gap-1.5 w-full">
                 {(
@@ -5451,11 +5468,11 @@ export default function App() {
             </div>
           )}
 
-          {/* Unified Sub-Navigation Bar for Season Hub (Competições | Calendário Anual) */}
+          {/* Mobile/Tablet Sub-Navigation Bar for Season Hub (Competições | Calendário Anual) — hidden on lg+ since Desktop Sidebar already shows sub-items */}
           {isSeasonHubActive && (
             <div
               data-testid="season-subnav"
-              className="mb-4 bg-[#14171f] border border-white/[0.08] p-1.5 rounded-2xl shadow-lg"
+              className="lg:hidden mb-4 bg-[#14171f] border border-white/[0.08] p-1 rounded-2xl"
             >
               <div className="grid grid-cols-2 gap-1.5 w-full">
                 {(
@@ -5516,16 +5533,6 @@ export default function App() {
                   );
                 })}
               </div>
-            </div>
-          )}
-
-          {/* Mobile Currency Bar inside Finances view */}
-          {activeTab === 'finances' && (
-            <div className="sm:hidden mb-3 flex items-center justify-between bg-[#14171f] border border-white/[0.08] px-3.5 py-2 rounded-2xl">
-              <span className="text-xs font-semibold text-zinc-300">
-                Moeda de exibição financeira
-              </span>
-              <CurrencyToggle compact />
             </div>
           )}
 

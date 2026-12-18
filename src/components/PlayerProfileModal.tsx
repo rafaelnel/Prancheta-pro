@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, AlertTriangle, Zap, AlertCircle, TrendingDown, Bookmark, BookmarkCheck } from 'lucide-react';
 import {
   ATTRIBUTE_LABELS,
@@ -67,6 +67,15 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   isWatched = false,
   onToggleWatch,
 }) => {
+  useEffect(() => {
+    if (!player) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [player, onClose]);
+
   if (!player) return null;
 
   const contractRemaining =
@@ -158,12 +167,16 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-2.5 sm:p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="player-modal-title"
+      onClick={onClose}
     >
-      <div className="bg-[#14171f] border border-white/10 rounded-[28px] max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[#14171f] border border-white/10 rounded-[28px] max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+      >
         {/* Top Header */}
         <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 sm:gap-4 p-4 sm:p-6 border-b border-white/[0.07] bg-[#0b0c10]/60">
           <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">

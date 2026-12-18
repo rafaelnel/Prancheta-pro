@@ -669,6 +669,53 @@ export type MatchPhase =
   | 'SECOND_HALF'
   | 'FULL_TIME';
 
+export type MatchShotOutcome = 'GOL' | 'DEFESA' | 'TRAVE' | 'FORA';
+
+export type MatchShotZone = 'PEQUENA_AREA' | 'AREA' | 'FORA_DA_AREA';
+
+export interface MatchShotRecord {
+  id: string;
+  minute: number;
+  team: 'HOME' | 'AWAY';
+  shooterId: string;
+  shooterName: string;
+  shooterNumber: number;
+  assistName?: string;
+  x: number; // 0..100 horizontal pitch coordinate
+  y: number; // 0..100 vertical pitch coordinate
+  xg: number;
+  outcome: MatchShotOutcome;
+  zone: MatchShotZone;
+  isBigChance: boolean;
+}
+
+export interface PlayerMatchPerformance {
+  playerId: string;
+  team: 'HOME' | 'AWAY';
+  number: number;
+  name: string;
+  shortName: string;
+  sector: PositionSector;
+  ovr?: number;
+  roleCode: string;
+  started: boolean;
+  subbedOutMinute?: number;
+  subbedInMinute?: number;
+  minutesPlayed: number;
+  goals: number;
+  assists: number;
+  shots: number;
+  shotsOnTarget: number;
+  xg: number;
+  keyPasses: number;
+  tackles: number;
+  saves: number;
+  yellowCards: number;
+  rating: number;
+  condition: number;
+  injuredInMatch?: boolean;
+}
+
 export interface LiveMatchState {
   roundNumber: number;
   fixtureId: string;
@@ -718,6 +765,8 @@ export interface LiveMatchState {
   maxSubstitutions: number;
   roundProcessed: boolean;
   inMatchInjuries?: InMatchInjuryRecord[];
+  shotLog?: MatchShotRecord[];
+  playerPerformances?: Record<string, PlayerMatchPerformance>;
 }
 
 export interface SponsorshipContract {

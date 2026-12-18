@@ -36,7 +36,7 @@ import {
 import { ClubBadge } from './ClubBadge';
 import { CompetitionLogo } from './CompetitionLogo';
 import { getCompetitionLogoKeyFromContext } from '../data/competitionLogoAssets';
-import { PlayerOvrBadge } from './PlayerJersey';
+import { PositionPill } from './PlayerCompactPrimitives';
 
 interface DashboardInboxProps {
   messages: InboxMessage[];
@@ -136,7 +136,6 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
     nextFixture,
   ]);
 
-  // Compute match probability tiles (Home / Draw / Away) based on tactical ratings
   const userOverall =
     (userRatings.attack + userRatings.midfield + userRatings.defense) / 3;
   const oppOverall = opponentClub
@@ -188,7 +187,7 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
   ) => {
     const userAdvantage = userVal >= oppVal;
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <div className="flex items-center justify-between text-xs">
           <span
             className={`font-mono tabular-nums font-bold ${
@@ -197,7 +196,7 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
           >
             {Math.round(userVal)}
           </span>
-          <span className="text-zinc-400 text-[11px]">{label} (60–95)</span>
+          <span className="text-zinc-400 text-[11px]">{label}</span>
           <span
             className={`font-mono tabular-nums font-bold ${
               !userAdvantage ? 'text-amber-400' : 'text-zinc-300'
@@ -206,7 +205,7 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
             {Math.round(oppVal)}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5 h-2">
+        <div className="grid grid-cols-2 gap-1.5 h-1.5">
           <div className="bg-[#0b0c10] rounded-l-full overflow-hidden flex justify-end">
             <div
               className="bg-[#b5ff00] h-full rounded-l-full"
@@ -217,7 +216,7 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
           </div>
           <div className="bg-[#0b0c10] rounded-r-full overflow-hidden">
             <div
-              className="bg-zinc-200 h-full rounded-r-full"
+              className="bg-zinc-300 h-full rounded-r-full"
               style={{
                 width: `${Math.min(100, Math.max(8, (oppVal / 95) * 100))}%`,
               }}
@@ -229,57 +228,92 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Clean Editorial Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-2 border-b border-white/[0.07]">
-        <div>
-          <span className="block text-xs sm:text-sm font-normal text-zinc-400 tracking-wide">
-            Comando técnico · Próximo compromisso & panorama da temporada
-          </span>
-          <h2 className="font-display text-3xl sm:text-5xl font-extrabold uppercase tracking-tight text-white leading-[0.95] mt-0.5">
-            CENTRAL DO CLUBE
+    <div data-testid="dashboard-hub" className="space-y-4">
+      {/* Compact Top Strip */}
+      <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-white/[0.07]">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-white leading-none">
+            CENTRAL
           </h2>
+          <span className="text-xs font-mono text-zinc-400 truncate hidden sm:inline">
+            {userClub.stadium} · {userClub.instructions.mentality}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('tactics')}
-            className="px-3.5 py-2 rounded-full text-xs font-bold bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border border-white/10 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Sliders className="w-3.5 h-3.5 text-[#b5ff00]" />
-            <span>Prancheta ({userClub.formation})</span>
-          </button>
-          <button
-            type="button"
-            onClick={onGoToMatch}
-            className="px-4 py-2 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1.5 whitespace-nowrap shadow-sm cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Ir para o Jogo ({currentRound}ªR)</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('tactics')}
+          className="h-8 px-3 rounded-xl text-xs font-bold bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.09] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Sliders className="w-3.5 h-3.5 text-[#b5ff00]" />
+          <span>Táticas ({userClub.formation})</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Unified Match Ticket + Integrated Opponent Scout (7 cols) */}
-        <div className="xl:col-span-7 space-y-6">
+      {/* Urgent Contextual Banners (Single-Line Flat Strips) */}
+      {(activePendingOffers.length > 0 ||
+        (hasNewSeasonEvolutionReport && onOpenNewSeasonEvolutionReport)) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+          {activePendingOffers.length > 0 && (
+            <div className="bg-[#14171f] border border-amber-400/35 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Handshake className="w-4 h-4 text-amber-300 shrink-0" />
+                <span className="text-xs font-bold text-white truncate">
+                  {activePendingOffers.length}{' '}
+                  {activePendingOffers.length === 1
+                    ? 'proposta pendente no mercado'
+                    : 'propostas pendentes no mercado'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('market')}
+                className="h-7 px-3 rounded-lg text-[11px] font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Ver Mercado</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          {hasNewSeasonEvolutionReport && onOpenNewSeasonEvolutionReport && (
+            <div className="bg-[#14171f] border border-[#b5ff00]/35 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <TrendingUp className="w-4 h-4 text-[#b5ff00] shrink-0" />
+                <span className="text-xs font-bold text-white truncate">
+                  Relatório de Evolução da Temporada
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenNewSeasonEvolutionReport}
+                className="h-7 px-3 rounded-lg text-[11px] font-bold bg-[#b5ff00]/15 hover:bg-[#b5ff00]/25 border border-[#b5ff00]/40 text-[#b5ff00] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Abrir Relatório Completo
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Left Column: Match Card + Flattened Scout/Projection (7 cols) */}
+        <div className="xl:col-span-7">
           {opponentClub && nextFixture && (
-            <div className="rounded-[28px] overflow-hidden border border-white/10 shadow-2xl bg-[#14171f]">
-              {/* Upper Half: Electric Lime Gradient Header with Club Badges & Black VS Circle */}
-              <div className="bg-gradient-to-b from-[#b5ff00] to-[#8fd400] px-5 pt-5 pb-6 text-[#090a0f] relative">
+            <div className="rounded-2xl sm:rounded-[24px] overflow-hidden border border-white/[0.08] bg-[#14171f]">
+              {/* Upper Match Banner */}
+              <div className="bg-gradient-to-b from-[#b5ff00] to-[#96de00] px-4 sm:px-5 pt-4 pb-5 text-[#090a0f]">
                 <div className="flex items-center justify-between text-[11px] font-mono font-bold uppercase tracking-wider text-[#090a0f]/75 mb-3">
                   <span className="inline-flex items-center gap-1.5 min-w-0 pr-2">
                     <CompetitionLogo competition={activeCompLogoKey} size="xs" />
                     <span className="truncate">{resolvedCompLabel}</span>
                   </span>
                   <span className="shrink-0">
-                    {isMatchDay ? 'HOJE · DIA DE JOGO' : 'PRÓXIMO CONFRONTO'}
+                    {isMatchDay ? 'DIA DE JOGO' : 'PRÓXIMO JOGO'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-3 items-center text-center">
-                  {/* User Club */}
                   <div className="flex flex-col items-center">
                     <ClubBadge
                       clubId={userClub.id}
@@ -289,30 +323,26 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                       size="lg"
                       surface="light"
                     />
-                    <div className="font-display font-extrabold text-base uppercase tracking-tight leading-tight mt-2 text-[#090a0f]">
+                    <div className="font-display font-extrabold text-base uppercase tracking-tight leading-tight mt-1.5 text-[#090a0f]">
                       {userClub.shortName}
                     </div>
-                    <div className="text-[11px] font-mono font-bold text-[#090a0f]/75">
+                    <div className="text-[11px] font-mono font-bold text-[#090a0f]/75 tabular-nums">
                       {userStandingIndex + 1}º · {userClub.formation}
                     </div>
                   </div>
 
-                  {/* Center VS Circle */}
                   <div className="flex flex-col items-center justify-center">
-                    <div className="w-11 h-11 rounded-full bg-[#0b0c10] text-white font-display font-extrabold text-sm flex items-center justify-center shadow-md">
+                    <div className="w-10 h-10 rounded-full bg-[#0b0c10] text-white font-display font-extrabold text-sm flex items-center justify-center">
                       VS
                     </div>
-                    <div className="text-[11px] font-semibold text-[#090a0f]/80 mt-1.5 flex items-center gap-1">
+                    <div className="text-[11px] font-bold text-[#090a0f]/80 mt-1.5 flex items-center gap-1">
                       <MapPin className="w-3 h-3" />
                       <span>
-                        {nextFixture.homeClubId === userClub.id
-                          ? 'Casa'
-                          : 'Fora'}
+                        {nextFixture.homeClubId === userClub.id ? 'Casa' : 'Fora'}
                       </span>
                     </div>
                   </div>
 
-                  {/* Opponent Club */}
                   <div className="flex flex-col items-center">
                     <ClubBadge
                       clubId={opponentClub.id}
@@ -322,10 +352,10 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                       size="lg"
                       surface="light"
                     />
-                    <div className="font-display font-extrabold text-base uppercase tracking-tight leading-tight mt-2 text-[#090a0f]">
+                    <div className="font-display font-extrabold text-base uppercase tracking-tight leading-tight mt-1.5 text-[#090a0f]">
                       {opponentClub.shortName}
                     </div>
-                    <div className="text-[11px] font-mono font-bold text-[#090a0f]/75">
+                    <div className="text-[11px] font-mono font-bold text-[#090a0f]/75 tabular-nums">
                       {opponentStandingIndex >= 0
                         ? `${opponentStandingIndex + 1}º · ${opponentClub.formation}`
                         : opponentClub.countryCode
@@ -338,49 +368,29 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                 </div>
               </div>
 
-              {/* Lower Half: Crisp Light Ticket Stub with Kickoff Time & Metadata */}
-              <div className="bg-gradient-to-b from-white to-zinc-200 px-5 py-3.5 text-[#090a0f] flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <CompetitionLogo competition={activeCompLogoKey} size="sm" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-semibold">
-                      Competição
-                    </div>
-                    <div className="font-display font-extrabold text-sm sm:text-base uppercase tracking-tight text-[#090a0f] truncate">
-                      {shortCompLabel}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="text-center px-3 border-x border-zinc-300/80">
-                  <div className="font-display font-extrabold text-2xl sm:text-3xl leading-none tracking-tight text-[#090a0f] tabular-nums">
-                    {activeCompetition === 'BRASILEIRAO' ? '16:00' : '21:30'}
-                  </div>
-                  <div className="text-[11px] font-medium text-zinc-600 mt-0.5 truncate max-w-[130px] sm:max-w-none">
-                    {nextFixture.homeClubId === userClub.id
-                      ? userClub.stadium
-                      : opponentClub.stadium}
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-semibold">
-                    Favoritismo
-                  </div>
-                  <div className="font-display font-extrabold text-sm sm:text-base uppercase tracking-tight text-[#090a0f] tabular-nums">
-                    1X2 {userClub.abbr}
-                  </div>
-                </div>
+              {/* Clean Compact Match Metadata Strip */}
+              <div className="px-4 sm:px-5 py-2.5 bg-[#0b0c10]/70 border-b border-white/[0.07] flex items-center justify-between gap-2 text-xs font-mono tabular-nums">
+                <span className="font-semibold text-zinc-200 truncate">
+                  {shortCompLabel}
+                </span>
+                <span className="text-zinc-400 truncate hidden sm:inline">
+                  {nextFixture.homeClubId === userClub.id
+                    ? userClub.stadium
+                    : opponentClub.stadium}
+                </span>
+                <span className="font-bold text-[#b5ff00] shrink-0">
+                  {activeCompetition === 'BRASILEIRAO' ? '16:00' : '21:30'}
+                </span>
               </div>
 
-              {/* Integrated Match Card Body with Sub-Tabs: Projeção & 1X2 | Raio-X do Adversário */}
-              <div className="p-4 sm:p-5 space-y-4 bg-[#14171f]">
+              {/* Flattened Match Analysis Body */}
+              <div className="p-4 sm:p-5 space-y-4">
                 {opponentScoutReport && (
                   <div className="grid grid-cols-2 gap-1 bg-[#0b0c10] p-1 rounded-xl border border-white/[0.07]">
                     <button
                       type="button"
                       onClick={() => setMatchCardTab('PROJECTION')}
-                      className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                      className={`h-8 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                         matchCardTab === 'PROJECTION'
                           ? 'bg-[#b5ff00] text-[#090a0f] font-extrabold'
                           : 'text-zinc-400 hover:text-white'
@@ -391,7 +401,7 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                     <button
                       type="button"
                       onClick={() => setMatchCardTab('SCOUT')}
-                      className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                      className={`h-8 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                         matchCardTab === 'SCOUT'
                           ? 'bg-[#b5ff00] text-[#090a0f] font-extrabold'
                           : 'text-zinc-400 hover:text-white'
@@ -399,8 +409,7 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                     >
                       <Target className="w-3.5 h-3.5 shrink-0" />
                       <span>
-                        Raio-X & Pontos Fracos (
-                        {opponentScoutReport.weaknesses.length})
+                        Raio-X ({opponentScoutReport.weaknesses.length})
                       </span>
                     </button>
                   </div>
@@ -408,83 +417,79 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
 
                 {matchCardTab === 'PROJECTION' || !opponentScoutReport ? (
                   <>
-                    {/* 3-Tile Probability Strip */}
-                    <div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div className="bg-[#b5ff00] text-[#090a0f] rounded-2xl p-3 flex flex-col justify-between min-h-[64px]">
-                          <span className="text-[10px] font-mono font-bold uppercase opacity-75">
-                            Vitória {userClub.abbr}
-                          </span>
-                          <span className="font-display text-2xl font-extrabold tabular-nums leading-none">
-                            {userWinProb}%
-                          </span>
+                    {/* Flat Hairline-Divided 1X2 Probability Strip */}
+                    <div className="grid grid-cols-3 divide-x divide-white/[0.07] border border-white/[0.07] rounded-xl bg-[#0b0c10]/50 py-2.5 text-center">
+                      <div className="px-2">
+                        <div className="text-[10px] font-mono uppercase text-zinc-400">
+                          {userClub.abbr}
                         </div>
-                        <div className="bg-white text-[#090a0f] rounded-2xl p-3 flex flex-col justify-between min-h-[64px]">
-                          <span className="text-[10px] font-mono font-bold uppercase text-zinc-500">
-                            Empate
-                          </span>
-                          <span className="font-display text-2xl font-extrabold tabular-nums leading-none">
-                            {drawProb}%
-                          </span>
+                        <div className="font-display text-2xl font-extrabold tabular-nums text-[#b5ff00] leading-tight mt-0.5">
+                          {userWinProb}%
                         </div>
-                        <div className="bg-[#d9ff7a] text-[#090a0f] rounded-2xl p-3 flex flex-col justify-between min-h-[64px]">
-                          <span className="text-[10px] font-mono font-bold uppercase opacity-75">
-                            Vitória {opponentClub.abbr}
-                          </span>
-                          <span className="font-display text-2xl font-extrabold tabular-nums leading-none">
-                            {oppWinProb}%
-                          </span>
+                      </div>
+                      <div className="px-2">
+                        <div className="text-[10px] font-mono uppercase text-zinc-400">
+                          Empate
+                        </div>
+                        <div className="font-display text-2xl font-extrabold tabular-nums text-white leading-tight mt-0.5">
+                          {drawProb}%
+                        </div>
+                      </div>
+                      <div className="px-2">
+                        <div className="text-[10px] font-mono uppercase text-zinc-400">
+                          {opponentClub.abbr}
+                        </div>
+                        <div className="font-display text-2xl font-extrabold tabular-nums text-zinc-300 leading-tight mt-0.5">
+                          {oppWinProb}%
                         </div>
                       </div>
                     </div>
 
                     {/* Strength Comparison Bars */}
-                    <div className="space-y-2.5 pt-2 border-t border-white/[0.07]">
+                    <div className="space-y-2.5">
                       {renderComparisonBar(
-                        'Poder Ofensivo',
+                        'Ataque',
                         userRatings.attack,
                         opponentClub.overallAttack
                       )}
                       {renderComparisonBar(
-                        'Domínio de Meio-Campo',
+                        'Meio-Campo',
                         userRatings.midfield,
                         opponentClub.overallMidfield
                       )}
                       {renderComparisonBar(
-                        'Solidez Defensiva',
+                        'Defesa',
                         userRatings.defense,
                         opponentClub.overallDefense
                       )}
                     </div>
 
-                    {/* Key Opponent Players */}
-                    <div className="pt-2 border-t border-white/[0.07]">
-                      <div className="text-xs text-zinc-400 mb-2">
-                        Destaques do {opponentClub.shortName} (Mentalidade{' '}
-                        <strong className="text-white">
+                    {/* Flat Key Opponent Players List */}
+                    <div className="pt-3 border-t border-white/[0.07] space-y-2">
+                      <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                        <span>Destaques do {opponentClub.shortName}</span>
+                        <span className="font-mono text-zinc-300">
                           {opponentClub.instructions.mentality}
-                        </strong>
-                        ):
+                        </span>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="divide-y divide-white/[0.05]">
                         {opponentClub.starPlayers.slice(0, 2).map((sp, i) => (
                           <div
                             key={i}
-                            className="bg-[#0b0c10] border border-white/[0.06] rounded-xl px-3 py-2 flex items-center gap-2.5 text-xs"
+                            className="py-1.5 flex items-center justify-between gap-2 text-xs"
                           >
-                            <PlayerOvrBadge
-                              ovr={Math.round(sp.overall)}
-                              position={sp.position}
-                              size="sm"
-                            />
-                            <div className="min-w-0">
-                              <div className="font-semibold text-zinc-100 truncate">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <PositionPill position={sp.position} size="xs" />
+                              <span className="font-semibold text-white truncate">
                                 {sp.name}
-                              </div>
-                              <div className="text-[11px] text-zinc-400 truncate">
-                                {sp.highlightAttribute}
-                              </div>
+                              </span>
+                              <span className="text-[11px] text-zinc-400 truncate hidden sm:inline">
+                                · {sp.highlightAttribute}
+                              </span>
                             </div>
+                            <span className="font-mono font-extrabold text-xs text-white tabular-nums shrink-0">
+                              {Math.round(sp.overall)}
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -492,55 +497,50 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                   </>
                 ) : (
                   <div className="space-y-3">
-                    {/* Compact Opponent Campaign Row */}
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="bg-[#0b0c10] border border-white/[0.06] rounded-xl p-2.5">
+                    {/* Flat 3-Column Opponent Campaign Strip */}
+                    <div className="grid grid-cols-3 divide-x divide-white/[0.07] border border-white/[0.07] rounded-xl bg-[#0b0c10]/50 py-2.5 text-center">
+                      <div className="px-2">
                         <div className="text-[10px] font-mono uppercase text-zinc-400">
                           Campanha
                         </div>
                         <div className="font-mono text-xs font-bold text-white mt-0.5 tabular-nums">
-                          {opponentScoutReport.won}V ·{' '}
-                          {opponentScoutReport.drawn}E ·{' '}
+                          {opponentScoutReport.won}V · {opponentScoutReport.drawn}E ·{' '}
                           {opponentScoutReport.lost}D
                         </div>
                       </div>
-                      <div className="bg-[#0b0c10] border border-white/[0.06] rounded-xl p-2.5">
+                      <div className="px-2">
                         <div className="text-[10px] font-mono uppercase text-zinc-400">
-                          Gols (Pró/Contra)
+                          Gols
                         </div>
                         <div className="font-mono text-xs font-bold text-white mt-0.5 tabular-nums">
                           <span className="text-[#b5ff00]">
                             {opponentScoutReport.goalsFor}
                           </span>
-                          /{opponentScoutReport.goalsAgainst} (SG{' '}
-                          {opponentScoutReport.goalDifference >= 0
-                            ? `+${opponentScoutReport.goalDifference}`
-                            : opponentScoutReport.goalDifference}
-                          )
+                          /{opponentScoutReport.goalsAgainst}
                         </div>
                       </div>
-                      <div className="bg-[#0b0c10] border border-white/[0.06] rounded-xl p-2.5">
+                      <div className="px-2">
                         <div className="text-[10px] font-mono uppercase text-zinc-400">
-                          Forma Recente
+                          Forma
                         </div>
-                        <div className="flex items-center gap-1 mt-1">
+                        <div className="flex items-center justify-center gap-1 mt-0.5 font-mono text-xs font-extrabold">
                           {opponentScoutReport.recentForm.length > 0 ? (
                             opponentScoutReport.recentForm.map((res, idx) => (
                               <span
                                 key={idx}
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-extrabold ${
+                                className={
                                   res === 'V'
-                                    ? 'bg-[#b5ff00]/20 text-[#b5ff00]'
+                                    ? 'text-[#b5ff00]'
                                     : res === 'E'
-                                    ? 'bg-amber-400/20 text-amber-300'
-                                    : 'bg-rose-500/20 text-rose-300'
-                                }`}
+                                    ? 'text-amber-300'
+                                    : 'text-rose-400'
+                                }
                               >
                                 {res}
                               </span>
                             ))
                           ) : (
-                            <span className="text-[11px] font-mono text-zinc-400">
+                            <span className="text-zinc-400 font-normal">
                               Estreia
                             </span>
                           )}
@@ -548,28 +548,20 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                       </div>
                     </div>
 
-                    {/* Analytical Summary */}
-                    <div className="bg-[#0b0c10]/80 border border-white/[0.07] rounded-xl p-3 text-xs text-zinc-200 leading-relaxed">
-                      {opponentScoutReport.summary}
-                    </div>
-
-                    {/* Weaknesses List */}
-                    <div className="space-y-2">
+                    {/* Flat Weaknesses List */}
+                    <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
                       {opponentScoutReport.weaknesses.map((wk) => (
-                        <div
-                          key={wk.id}
-                          className="bg-[#0b0c10] border border-white/[0.07] rounded-xl p-3 space-y-1"
-                        >
+                        <div key={wk.id} className="py-2.5 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-white flex items-center gap-1.5 min-w-0">
                               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              {wk.title}
+                              <span className="truncate">{wk.title}</span>
                             </span>
                             <span
-                              className={`text-[9px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full border shrink-0 ${
+                              className={`text-[10px] font-mono font-bold uppercase shrink-0 ${
                                 wk.severity === 'alta'
-                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                                  : 'bg-amber-400/15 text-amber-300 border-amber-400/30'
+                                  ? 'text-rose-300'
+                                  : 'text-amber-300'
                               }`}
                             >
                               {wk.severity === 'alta' ? 'Prioridade' : 'Atenção'}
@@ -579,14 +571,14 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                             {wk.evidence}
                           </p>
                           <p className="text-[11px] text-[#b5ff00] font-medium leading-snug">
-                            Sugestão: {wk.exploitationTip}
+                            {wk.exploitationTip}
                           </p>
                         </div>
                       ))}
                     </div>
 
-                    <div className="text-[11px] text-zinc-300 bg-[#0b0c10] border border-[#b5ff00]/25 rounded-xl px-3 py-2">
-                      Recomendação da comissão:{' '}
+                    <div className="pt-2 border-t border-white/[0.06] text-[11px] text-zinc-300">
+                      Sugestão tática:{' '}
                       <strong className="text-[#b5ff00]">
                         {opponentScoutReport.tacticalRecommendation}
                       </strong>
@@ -594,55 +586,52 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                   </div>
                 )}
 
-                {/* Action Buttons */}
-                <div className="space-y-2 pt-1 border-t border-white/[0.07]">
-                  <div className="grid grid-cols-2 gap-2.5">
+                {/* Primary Match Action Row */}
+                <div className="pt-3 border-t border-white/[0.07] grid grid-cols-2 gap-2.5">
+                  <button
+                    onClick={onGoToMatch}
+                    className="min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] active:scale-[0.98] text-[#090a0f] transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Assistir 2D</span>
+                  </button>
+                  {onQuickSimulateMatch ? (
                     <button
-                      onClick={onGoToMatch}
-                      className="py-3 px-4 rounded-2xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shadow-md cursor-pointer"
+                      onClick={onQuickSimulateMatch}
+                      className="min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold bg-white hover:bg-zinc-200 active:scale-[0.98] text-[#090a0f] transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Assistir Jogo 2D</span>
+                      <FastForward className="w-3.5 h-3.5" />
+                      <span>Simular Rápido</span>
                     </button>
-                    {onQuickSimulateMatch ? (
-                      <button
-                        onClick={onQuickSimulateMatch}
-                        className="py-3 px-4 rounded-2xl text-xs font-extrabold bg-white hover:bg-zinc-200 text-[#090a0f] transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shadow-md cursor-pointer"
-                      >
-                        <FastForward className="w-3.5 h-3.5" />
-                        <span>Simular Rápido</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => onNavigate('tactics')}
-                        className="py-3 px-4 rounded-2xl text-xs font-bold bg-[#0b0c10] hover:bg-white/[0.08] text-zinc-100 border border-white/10 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Ajustar Prancheta
-                      </button>
-                    )}
-                  </div>
+                  ) : (
+                    <button
+                      onClick={() => onNavigate('tactics')}
+                      className="min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold bg-[#0b0c10] hover:bg-white/[0.08] text-zinc-100 border border-white/10 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Prancheta
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Right Column: Standings Summary + Direct Action Cards (5 cols) */}
-        <div className="xl:col-span-5 space-y-5">
-          {/* Mini League Table Summary */}
-          <div className="bg-[#14171f] border border-white/[0.07] rounded-[24px] overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.07]">
+        {/* Right Column: Standings Summary (G-6) (5 cols) */}
+        <div className="xl:col-span-5">
+          <div className="bg-[#14171f] border border-white/[0.08] rounded-2xl sm:rounded-[24px] overflow-hidden">
+            <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-white/[0.07]">
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-[#b5ff00]" />
-                <h3 className="font-display text-lg font-extrabold uppercase tracking-tight text-white">
-                  Resumo da Tabela (G-6)
+                <h3 className="font-display text-base sm:text-lg font-extrabold uppercase tracking-tight text-white">
+                  Tabela (G-6)
                 </h3>
               </div>
               <button
                 onClick={() => onNavigate('competitions')}
-                className="text-xs text-[#b5ff00] hover:underline font-semibold transition-colors cursor-pointer"
+                className="text-xs text-[#b5ff00] hover:underline font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
-                Ver 20 Clubes →
+                Completa →
               </button>
             </div>
 
@@ -650,15 +639,13 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-white/[0.07] text-[11px] text-zinc-400 bg-[#0b0c10]/60">
-                    <th className="py-2.5 px-3 font-medium">#</th>
-                    <th className="py-2.5 px-2 font-medium">Clube</th>
-                    <th className="py-2.5 px-2 font-medium text-right">P</th>
-                    <th className="py-2.5 px-2 font-medium text-right">J</th>
-                    <th className="py-2.5 px-2 font-medium text-right">V</th>
-                    <th className="py-2.5 px-2 font-medium text-right">SG</th>
-                    <th className="py-2.5 px-3 font-medium text-right">
-                      Forma
-                    </th>
+                    <th className="py-2 px-3 font-medium">#</th>
+                    <th className="py-2 px-2 font-medium">Clube</th>
+                    <th className="py-2 px-2 font-medium text-right">P</th>
+                    <th className="py-2 px-2 font-medium text-right">J</th>
+                    <th className="py-2 px-2 font-medium text-right">V</th>
+                    <th className="py-2 px-2 font-medium text-right">SG</th>
+                    <th className="py-2 px-3 font-medium text-right">Forma</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05] font-mono tabular-nums">
@@ -673,14 +660,14 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
                           isUser
                             ? 'bg-[#b5ff00]/10 text-[#b5ff00] font-semibold'
                             : isOpponent
-                            ? 'bg-white/[0.05] text-white'
+                            ? 'bg-white/[0.04] text-white'
                             : 'hover:bg-white/[0.03] text-zinc-300'
                         }
                       >
                         <td className="py-2.5 px-3 text-zinc-400">
                           {index + 1}
                         </td>
-                        <td className="py-2.5 px-2 font-sans max-w-[160px]">
+                        <td className="py-2.5 px-2 font-sans max-w-[155px]">
                           <div className="flex items-center gap-2 min-w-0">
                             <ClubBadge
                               clubId={club?.id || row.clubId}
@@ -733,63 +720,6 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
               </table>
             </div>
           </div>
-
-          {/* Pending Market Offers Direct Shortcut (when active offers exist) */}
-          {activePendingOffers.length > 0 && (
-            <div className="bg-[#14171f] border border-amber-400/35 rounded-[22px] p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/35 flex items-center justify-center shrink-0">
-                  <Handshake className="w-4 h-4 text-amber-300" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate">
-                    {activePendingOffers.length}{' '}
-                    {activePendingOffers.length === 1
-                      ? 'proposta ativa no mercado'
-                      : 'propostas ativas no mercado'}
-                  </div>
-                  <div className="text-[11px] text-zinc-400 truncate">
-                    Analise, contraproponha ou recuse na Central de Mercado
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('market')}
-                className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>Ver Mercado</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* New Season Evolution Report Shortcut */}
-          {hasNewSeasonEvolutionReport && onOpenNewSeasonEvolutionReport && (
-            <div className="bg-[#14171f] border border-[#b5ff00]/30 rounded-[22px] p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#b5ff00]/15 border border-[#b5ff00]/35 flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-4 h-4 text-[#b5ff00]" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate">
-                    Relatório de Evolução da Temporada
-                  </div>
-                  <div className="text-[11px] text-zinc-400 truncate">
-                    Consulte o balanço de evolução e aposentadorias do elenco
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenNewSeasonEvolutionReport}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#b5ff00]/15 hover:bg-[#b5ff00]/25 border border-[#b5ff00]/45 text-[#b5ff00] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>Abrir Relatório Completo</span>
-              </button>
-            </div>
-          )}
         </div>
       </div>
     </div>

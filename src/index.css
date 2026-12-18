@@ -194,6 +194,233 @@
   animation: preload-exit 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes goal-pitch-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  15% {
+    transform: translate3d(-4px, 2px, 0);
+  }
+  30% {
+    transform: translate3d(4px, -2px, 0);
+  }
+  45% {
+    transform: translate3d(-3px, -1px, 0);
+  }
+  65% {
+    transform: translate3d(2px, 1px, 0);
+  }
+  82% {
+    transform: translate3d(-1px, 0, 0);
+  }
+}
+
+@keyframes goal-banner-in {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.88);
+    filter: blur(4px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes goal-banner-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+}
+
+@keyframes goal-word-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.45) skewX(-8deg);
+    letter-spacing: 0.14em;
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.97) skewX(-4deg);
+    letter-spacing: 0.02em;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) skewX(0deg);
+    letter-spacing: 0.01em;
+  }
+}
+
+@keyframes goal-score-pop {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(1.38) translateY(-3px);
+  }
+  60% {
+    transform: scale(0.95) translateY(0);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes goal-crest-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes goal-shockwave-ring {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+
+@keyframes goal-spotlight-sweep {
+  0% {
+    opacity: 0;
+    transform: rotate(-14deg) scaleY(0.92);
+  }
+  25% {
+    opacity: 0.55;
+  }
+  70% {
+    opacity: 0.35;
+    transform: rotate(8deg) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(14deg) scaleY(1);
+  }
+}
+
+@keyframes goal-confetti-fly {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.4) rotate(0deg);
+  }
+  14% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--goal-dx, 80px), var(--goal-dy, -60px), 0)
+      scale(1) rotate(var(--goal-rot, 240deg));
+  }
+}
+
+@keyframes goal-feed-enter {
+  0% {
+    opacity: 0;
+    transform: translateX(-10px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes goal-net-flash {
+  0% {
+    opacity: 0.95;
+  }
+  30% {
+    opacity: 0.45;
+  }
+  60% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-goal-pitch-shake {
+  animation: goal-pitch-shake 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-goal-banner-in {
+  animation: goal-banner-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-goal-banner-out {
+  animation: goal-banner-out 280ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-goal-word-slam {
+  animation: goal-word-slam 440ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
+}
+
+.animate-goal-score-pop {
+  animation: goal-score-pop 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-goal-crest-pulse {
+  animation: goal-crest-pulse 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-goal-shockwave {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: goal-shockwave-ring 950ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-goal-shockwave-delayed {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: goal-shockwave-ring 1150ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+}
+
+.animate-goal-spotlight {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: goal-spotlight-sweep 1900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-goal-confetti {
+  animation: goal-confetti-fly var(--goal-dur, 1250ms) cubic-bezier(0.12, 0.85, 0.25, 1)
+    var(--goal-delay, 0ms) both;
+}
+
+.animate-goal-feed-enter {
+  animation: goal-feed-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-goal-net-flash {
+  animation: goal-net-flash 1200ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-market-backdrop-in,
   .animate-market-backdrop-out,
@@ -203,7 +430,19 @@
   .animate-market-arrow-glide,
   .animate-market-outcome-enter,
   .animate-preload-enter,
-  .animate-preload-exit {
+  .animate-preload-exit,
+  .animate-goal-pitch-shake,
+  .animate-goal-banner-in,
+  .animate-goal-banner-out,
+  .animate-goal-word-slam,
+  .animate-goal-score-pop,
+  .animate-goal-crest-pulse,
+  .animate-goal-shockwave,
+  .animate-goal-shockwave-delayed,
+  .animate-goal-spotlight,
+  .animate-goal-confetti,
+  .animate-goal-feed-enter,
+  .animate-goal-net-flash {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transform: none !important;

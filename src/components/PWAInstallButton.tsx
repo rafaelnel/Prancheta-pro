@@ -15,7 +15,7 @@ import {
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'header' | 'hub' | 'hero';
+  variant?: 'header' | 'hub' | 'hero' | 'menu';
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
@@ -58,14 +58,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   };
 
   const buttonClasses =
-    variant === 'hero'
+    variant === 'menu'
+      ? 'w-full px-3 py-2 rounded-xl text-xs font-semibold text-left text-[#b5ff00] hover:bg-white/[0.06] flex items-center gap-2 transition-colors cursor-pointer'
+      : variant === 'hero'
       ? 'px-5 py-3.5 rounded-full text-sm font-extrabold bg-[#0b0c10] hover:bg-[#1a1f2b] text-[#b5ff00] border border-[#b5ff00]/45 transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer active:scale-95 shadow-lg'
       : variant === 'hub'
       ? 'p-2 sm:px-3 sm:py-2 rounded-full text-xs font-extrabold bg-[#b5ff00]/15 hover:bg-[#b5ff00]/25 text-[#b5ff00] border border-[#b5ff00]/45 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95 shadow-sm'
       : 'p-2 sm:px-3 sm:py-1.5 rounded-full text-xs font-extrabold bg-[#b5ff00]/15 hover:bg-[#b5ff00]/25 text-[#b5ff00] border border-[#b5ff00]/45 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95';
 
   const labelClasses =
-    variant === 'hero'
+    variant === 'hero' || variant === 'menu'
       ? 'inline'
       : variant === 'hub'
       ? 'hidden sm:inline'

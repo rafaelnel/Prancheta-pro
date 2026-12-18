@@ -7,15 +7,54 @@ import {
   LiveMatchState,
   MatchEvent,
   MatchPhase,
+  MatchShotRecord,
+  MatchShotZone,
   NaturalPosition,
   PitchTokenState,
   Player,
   PlayerAttributes,
+  PlayerMatchPerformance,
   RoundFixture,
   StandingsRow,
   TacticalRoleDefinition,
   TeamInstructions,
 } from '../types/football';
+
+function clampMatchRating(val: number): number {
+  return Math.min(10, Math.max(4.5, Number(val.toFixed(1))));
+}
+
+function createInitialPlayerPerformance(
+  token: PitchTokenState,
+  started: boolean = true,
+  subbedInMinute?: number
+): PlayerMatchPerformance {
+  return {
+    playerId: token.id,
+    team: token.team,
+    number: token.number,
+    name: token.name,
+    shortName: token.shortName,
+    sector: token.sector,
+    ovr: token.ovr,
+    roleCode: token.roleCode,
+    started,
+    subbedInMinute,
+    minutesPlayed: 0,
+    goals: 0,
+    assists: 0,
+    shots: 0,
+    shotsOnTarget: 0,
+    xg: 0,
+    keyPasses: 0,
+    tackles: 0,
+    saves: 0,
+    yellowCards: 0,
+    rating: token.rating,
+    condition: token.condition,
+    injuredInMatch: token.injuredInMatch,
+  };
+}
 
 import {
   calculatePlayerOverall,
@@ -558,6 +597,11 @@ export function createInitialMatchState(
     ((competition === 'LIBERTADORES' || competition === 'SUPER_MUNDIAL') &&
       Boolean(fixture.stageLabel && !fixture.stageLabel.startsWith('Grupo')));
 
+  const initialPerformances: Record<string, PlayerMatchPerformance> = {};
+  for (const tok of [...homeTokens, ...awayTokens]) {
+    initialPerformances[tok.id] = createInitialPlayerPerformance(tok, true);
+  }
+
   return {
     roundNumber,
     fixtureId: fixture.id,
@@ -615,6 +659,8 @@ export function createInitialMatchState(
     maxSubstitutions: 5,
     roundProcessed: false,
     inMatchInjuries: [],
+    shotLog: [],
+    playerPerformances: initialPerformances,
   };
 }
 
@@ -906,9 +952,45 @@ export function stepMatchMinute(
   let awayFouls = state.awayFouls;
 
   const newEvents: MatchEvent[] = [];
+  const shotLog: MatchShotRecord[] = [...(state.shotLog || [])];
+  const playerPerformances: Record<string, PlayerMatchPerformance> = {};
+  if (state.playerPerformances) {
+    for (const [pid, perf] of Object.entries(state.playerPerformances)) {
+      playerPerformances[pid] = { ...perf };
+    }
+  }
+  for (const tok of [...homeTokens, ...awayTokens]) {
+    if (!playerPerformances[tok.id]) {
+      playerPerformances[tok.id] = createInitialPlayerPerformance(tok, true);
+    }
+    const perf = playerPerformances[tok.id];
+    const startMin = perf.subbedInMinute ?? 0;
+    perf.minutesPlayed = Math.max(perf.minutesPlayed, Math.min(90, nextMinute) - startMin);
+    perf.condition = tok.condition;
+    perf.injuredInMatch = tok.injuredInMatch;
+  }
+
+  const updatePerf = (
+    playerId: string,
+    updater: (p: PlayerMatchPerformance) => void
+  ) => {
+    const p = playerPerformances[playerId];
+    if (!p) return;
+    updater(p);
+    p.rating = clampMatchRating(p.rating);
+  };
+
+  // Subtle midfield/buildup involvement ticks for ball carrier
+  if (nextMinute % 6 === 0 && chosenCarrier) {
+    updatePerf(chosenCarrier.id, (p) => {
+      p.rating += 0.04;
+    });
+  }
+
   const attackingClub = homeHasBall ? homeClub : awayClub;
   const defendingClub = homeHasBall ? awayClub : homeClub;
   const defendingGk = homeHasBall ? awayTokens[0] : homeTokens[0];
+  const defendingTeamTokens = homeHasBall ? awayTokens : homeTokens;
 
   let lastActionLabel = `${chosenCarrier.name} (${attackingClub.abbr}) controla a posse e organiza a jogada no setor ${
     activeZone === 'MIDFIELD' ? 'central' : 'ofensivo'
@@ -938,6 +1020,25 @@ export function stepMatchMinute(
       assisterPool[Math.floor(rng() * assisterPool.length)] || chosenCarrier;
 
     const shotXG = Number((0.06 + rng() * (isAttackingThird ? 0.28 : 0.09)).toFixed(2));
+    const isBigChance = shotXG >= 0.22;
+
+    let shotZone: MatchShotZone = 'FORA_DA_AREA';
+    let shotX = homeHasBall ? 73 + rng() * 9 : 18 + rng() * 9;
+    let shotY = 22 + rng() * 56;
+    if (isAttackingThird) {
+      if (shotXG >= 0.25) {
+        shotZone = 'PEQUENA_AREA';
+        shotX = homeHasBall ? 91 + rng() * 5 : 4 + rng() * 5;
+        shotY = 39 + rng() * 22;
+      } else {
+        shotZone = 'AREA';
+        shotX = homeHasBall ? 83 + rng() * 9 : 8 + rng() * 9;
+        shotY = 26 + rng() * 48;
+      }
+    }
+    shotX = Number(shotX.toFixed(1));
+    shotY = Number(shotY.toFixed(1));
+
     if (homeHasBall) {
       homeShots += 1;
       homeXG = Number((homeXG + shotXG).toFixed(2));
@@ -958,22 +1059,55 @@ export function stepMatchMinute(
         homeShotsOnTarget += 1;
         ballX = 98;
         ballY = 50;
-        homeTokens = homeTokens.map((t) =>
-          t.id === shooter.id
-            ? { ...t, rating: Math.min(10, Number((t.rating + 0.9).toFixed(1))) }
-            : t
-        );
       } else {
         awayGoals += 1;
         awayShotsOnTarget += 1;
         ballX = 2;
         ballY = 50;
-        awayTokens = awayTokens.map((t) =>
-          t.id === shooter.id
-            ? { ...t, rating: Math.min(10, Number((t.rating + 0.9).toFixed(1))) }
-            : t
-        );
       }
+
+      updatePerf(shooter.id, (p) => {
+        p.goals += 1;
+        p.shots += 1;
+        p.shotsOnTarget += 1;
+        p.xg = Number((p.xg + shotXG).toFixed(2));
+        p.rating += 1.0;
+      });
+      if (assister.id !== shooter.id) {
+        updatePerf(assister.id, (p) => {
+          p.assists += 1;
+          p.keyPasses += 1;
+          p.rating += 0.6;
+        });
+      }
+      if (defendingGk) {
+        updatePerf(defendingGk.id, (p) => {
+          p.rating -= 0.22;
+        });
+      }
+      for (const dt of defendingTeamTokens) {
+        if (dt.sector === 'DEF') {
+          updatePerf(dt.id, (p) => {
+            p.rating -= 0.08;
+          });
+        }
+      }
+
+      shotLog.push({
+        id: `shot-goal-${nextMinute}-${shotLog.length}`,
+        minute: nextMinute,
+        team: possessingTeam,
+        shooterId: shooter.id,
+        shooterName: shooter.name,
+        shooterNumber: shooter.number,
+        assistName: assister.id !== shooter.id ? assister.name : undefined,
+        x: shotX,
+        y: shotY,
+        xg: shotXG,
+        outcome: 'GOL',
+        zone: shotZone,
+        isBigChance,
+      });
 
       const goalText = `${nextMinute}' — GOOOL DO ${attackingClub.shortName.toUpperCase()}! ${shooter.name} recebe passe infiltrado de ${assister.name} e finaliza com precisão cirúrgica! (xG: +${shotXG.toFixed(2)})`;
       lastActionLabel = goalText;
@@ -985,6 +1119,7 @@ export function stepMatchMinute(
         text: goalText,
         scorerName: shooter.name,
         assistName: assister.name,
+        playerId: shooter.id,
         xGAdded: shotXG,
       });
     } else if (outcomeRoll < 0.62) {
@@ -1000,6 +1135,42 @@ export function stepMatchMinute(
         ballX = 6;
         ballY = 48 + (rng() - 0.5) * 10;
       }
+
+      updatePerf(shooter.id, (p) => {
+        p.shots += 1;
+        p.shotsOnTarget += 1;
+        p.xg = Number((p.xg + shotXG).toFixed(2));
+        p.rating += isBigChance ? -0.06 : 0.15;
+      });
+      if (assister.id !== shooter.id) {
+        updatePerf(assister.id, (p) => {
+          p.keyPasses += 1;
+          p.rating += 0.12;
+        });
+      }
+      if (defendingGk) {
+        updatePerf(defendingGk.id, (p) => {
+          p.saves += 1;
+          p.rating += isBigChance ? 0.44 : 0.32;
+        });
+      }
+
+      shotLog.push({
+        id: `shot-save-${nextMinute}-${shotLog.length}`,
+        minute: nextMinute,
+        team: possessingTeam,
+        shooterId: shooter.id,
+        shooterName: shooter.name,
+        shooterNumber: shooter.number,
+        assistName: assister.id !== shooter.id ? assister.name : undefined,
+        x: shotX,
+        y: shotY,
+        xg: shotXG,
+        outcome: 'DEFESA',
+        zone: shotZone,
+        isBigChance,
+      });
+
       const saveText = `${nextMinute}' — Defesa espetacular de ${defendingGk.name}! ${shooter.name} (${attackingClub.abbr}) bateu forte no canto, mas o goleiro salvou!`;
       lastActionLabel = saveText;
       newEvents.push({
@@ -1014,6 +1185,35 @@ export function stepMatchMinute(
       // Hit the post!
       ballX = homeHasBall ? 96 : 4;
       ballY = 43;
+
+      updatePerf(shooter.id, (p) => {
+        p.shots += 1;
+        p.xg = Number((p.xg + shotXG).toFixed(2));
+        p.rating += 0.14;
+      });
+      if (assister.id !== shooter.id) {
+        updatePerf(assister.id, (p) => {
+          p.keyPasses += 1;
+          p.rating += 0.1;
+        });
+      }
+
+      shotLog.push({
+        id: `shot-post-${nextMinute}-${shotLog.length}`,
+        minute: nextMinute,
+        team: possessingTeam,
+        shooterId: shooter.id,
+        shooterName: shooter.name,
+        shooterNumber: shooter.number,
+        assistName: assister.id !== shooter.id ? assister.name : undefined,
+        x: shotX,
+        y: shotY,
+        xg: shotXG,
+        outcome: 'TRAVE',
+        zone: shotZone,
+        isBigChance,
+      });
+
       const postText = `${nextMinute}' — NA TRAVE! ${shooter.name} (${attackingClub.abbr}) solta uma bomba da entrada da área e carimba o travessão de ${defendingGk.name}!`;
       lastActionLabel = postText;
       newEvents.push({
@@ -1028,6 +1228,29 @@ export function stepMatchMinute(
       // Shot wide
       ballX = homeHasBall ? 97 : 3;
       ballY = rng() > 0.5 ? 32 : 68;
+
+      updatePerf(shooter.id, (p) => {
+        p.shots += 1;
+        p.xg = Number((p.xg + shotXG).toFixed(2));
+        p.rating += isBigChance ? -0.16 : -0.05;
+      });
+
+      shotLog.push({
+        id: `shot-wide-${nextMinute}-${shotLog.length}`,
+        minute: nextMinute,
+        team: possessingTeam,
+        shooterId: shooter.id,
+        shooterName: shooter.name,
+        shooterNumber: shooter.number,
+        assistName: assister.id !== shooter.id ? assister.name : undefined,
+        x: shotX,
+        y: shotY,
+        xg: shotXG,
+        outcome: 'FORA',
+        zone: shotZone,
+        isBigChance,
+      });
+
       const wideText = `${nextMinute}' — Pra fora! ${shooter.name} (${attackingClub.abbr}) encontra espaço após passe de ${assister.name}, mas finaliza sobre o travessão.`;
       lastActionLabel = wideText;
       if (shotXG >= 0.14 || nextMinute % 4 === 0) {
@@ -1049,6 +1272,12 @@ export function stepMatchMinute(
     );
     const tackler =
       defenders[Math.floor(rng() * defenders.length)] || defTokens[2];
+    if (tackler) {
+      updatePerf(tackler.id, (p) => {
+        p.tackles += 1;
+        p.rating += 0.24;
+      });
+    }
     const tackleText = `${nextMinute}' — Desarme preciso de ${tackler.name} (${defendingClub.abbr}), interrompendo a progressão de ${chosenCarrier.name}.`;
     lastActionLabel = tackleText;
     if (nextMinute % 5 === 0) {
@@ -1065,6 +1294,12 @@ export function stepMatchMinute(
     const defTokens = homeHasBall ? awayTokens : homeTokens;
     const fouler =
       defTokens[Math.floor(rng() * (defTokens.length - 1)) + 1] || defTokens[2];
+    if (fouler) {
+      updatePerf(fouler.id, (p) => {
+        p.yellowCards += 1;
+        p.rating -= 0.35;
+      });
+    }
     if (homeHasBall) {
       awayFouls += 1;
     } else {
@@ -1186,6 +1421,22 @@ export function stepMatchMinute(
     phase = 'FULL_TIME';
     isRunning = false;
 
+    // Apply clean-sheet and result bonuses to final individual ratings
+    for (const perf of Object.values(playerPerformances)) {
+      const conceded = perf.team === 'HOME' ? awayGoals : homeGoals;
+      const scored = perf.team === 'HOME' ? homeGoals : awayGoals;
+      if (conceded === 0 && perf.minutesPlayed >= 30) {
+        if (perf.sector === 'GOL') perf.rating += 0.45;
+        else if (perf.sector === 'DEF') perf.rating += 0.25;
+      }
+      if (scored > conceded && perf.minutesPlayed >= 20) {
+        perf.rating += 0.2;
+      } else if (scored < conceded && perf.minutesPlayed >= 20) {
+        perf.rating -= 0.15;
+      }
+      perf.rating = clampMatchRating(perf.rating);
+    }
+
     if (state.isKnockout) {
       if (homeGoals > awayGoals) {
         winnerClubId = state.homeClubId;
@@ -1230,6 +1481,22 @@ export function stepMatchMinute(
     lastActionLabel = `Partida encerrada! ${homeClub.shortName} ${homeGoals} x ${awayGoals} ${awayClub.shortName}.${penText}`;
   }
 
+  // Sync updated ratings & injury status back onto live tokens
+  homeTokens = homeTokens.map((t) => {
+    const perf = playerPerformances[t.id];
+    if (!perf) return t;
+    perf.condition = t.condition;
+    perf.injuredInMatch = t.injuredInMatch;
+    return { ...t, rating: perf.rating };
+  });
+  awayTokens = awayTokens.map((t) => {
+    const perf = playerPerformances[t.id];
+    if (!perf) return t;
+    perf.condition = t.condition;
+    perf.injuredInMatch = t.injuredInMatch;
+    return { ...t, rating: perf.rating };
+  });
+
   return {
     ...state,
     minute: Math.min(90, nextMinute),
@@ -1265,6 +1532,8 @@ export function stepMatchMinute(
     homeTokens,
     awayTokens,
     inMatchInjuries,
+    shotLog,
+    playerPerformances,
   };
 }
 

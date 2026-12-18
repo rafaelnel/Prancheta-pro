@@ -240,14 +240,35 @@ export const CompetitionsView: React.FC<CompetitionsViewProps> = ({
   const halfRounds = Math.floor(totalRounds / 2);
   const safeSelectedRound = Math.min(totalRounds, Math.max(1, selectedRound));
   const isViewingUserDivision = viewedDivision === userDivision;
+  const pairedSecondaryDivision: PlayableDivision =
+    userDivision === 'A'
+      ? 'B'
+      : userDivision === 'B'
+      ? 'A'
+      : userDivision === 'PL'
+      ? 'LALIGA'
+      : userDivision === 'LALIGA'
+      ? 'PL'
+      : userDivision === 'BUNDESLIGA'
+      ? 'SERIE_A_IT'
+      : userDivision === 'SERIE_A_IT'
+      ? 'BUNDESLIGA'
+      : userDivision === 'LIGUE_1'
+      ? 'LIGA_PORTUGAL'
+      : 'LIGUE_1';
+  const isViewingSecondaryDivision = viewedDivision === pairedSecondaryDivision;
   const activeStandings = isViewingUserDivision
     ? standings
-    : secondaryStandings && secondaryStandings.length > 0
+    : isViewingSecondaryDivision &&
+      secondaryStandings &&
+      secondaryStandings.length > 0
     ? secondaryStandings
     : getInitialStandingsForDivision(viewedDivision, clubs);
   const activeFixtures = isViewingUserDivision
     ? fixtures
-    : secondaryFixtures && secondaryFixtures.length > 0
+    : isViewingSecondaryDivision &&
+      secondaryFixtures &&
+      secondaryFixtures.length > 0
     ? secondaryFixtures
     : generateLeagueSchedule('__none__', viewedDivision, clubs);
 
@@ -425,115 +446,83 @@ export const CompetitionsView: React.FC<CompetitionsViewProps> = ({
         : `Super Mundial de Clubes · Próxima Edição em ${superMundial?.nextEditionYear ?? seasonYear + 1} (Quadrienal)`
       : `${getPlayableLeagueLabel(viewedDivision)} ${seasonYear} · ${totalRounds} Rodadas (Turno & Returno)`;
 
-  const isGermanItalianPair =
-    userDivision === 'BUNDESLIGA' || userDivision === 'SERIE_A_IT';
-  const isFrancoPortuguesePair =
-    userDivision === 'LIGUE_1' || userDivision === 'LIGA_PORTUGAL';
+  // Block 1: Minhas Competições (Only competitions the user's club is actively playing)
+  const myCompetitionTabs: Array<{
+    id: Exclude<CompTab, 'HALL'>;
+    label: string;
+  }> = [
+    { id: userDivision, label: getPlayableLeagueShortLabel(userDivision) },
+    ...(!userIsEuro && userParticipatesCdb
+      ? [{ id: 'COPA_DO_BRASIL' as const, label: 'Copa do Brasil' }]
+      : []),
+    ...(!userIsEuro && userParticipatesLib
+      ? [{ id: 'LIBERTADORES' as const, label: 'Libertadores' }]
+      : []),
+    ...(userIsEuro && userParticipatesUcl
+      ? [{ id: 'CHAMPIONS' as const, label: 'Champions' }]
+      : []),
+    ...(userParticipatesMundial
+      ? [{ id: 'MUNDIAL' as const, label: 'Mundial' }]
+      : []),
+    ...(userParticipatesSuperMundial
+      ? [{ id: 'SUPER_MUNDIAL' as const, label: 'Super Mundial' }]
+      : []),
+  ];
 
-  const competitionTabs: Array<{ id: CompTab; label: string }> = userIsEuro
-    ? [
-        ...(isGermanItalianPair
-          ? [
-              {
-                id: 'BUNDESLIGA' as const,
-                label: `Bundesliga ${userDivision === 'BUNDESLIGA' ? '★' : ''}`,
-              },
-              {
-                id: 'SERIE_A_IT' as const,
-                label: `Serie A Italiana ${userDivision === 'SERIE_A_IT' ? '★' : ''}`,
-              },
-            ]
-          : isFrancoPortuguesePair
-          ? [
-              {
-                id: 'LIGUE_1' as const,
-                label: `Ligue 1 ${userDivision === 'LIGUE_1' ? '★' : ''}`,
-              },
-              {
-                id: 'LIGA_PORTUGAL' as const,
-                label: `Liga Portugal ${userDivision === 'LIGA_PORTUGAL' ? '★' : ''}`,
-              },
-            ]
-          : [
-              {
-                id: 'PL' as const,
-                label: `Premier League ${userDivision === 'PL' ? '★' : ''}`,
-              },
-              {
-                id: 'LALIGA' as const,
-                label: `La Liga ${userDivision === 'LALIGA' ? '★' : ''}`,
-              },
-            ]),
-        {
-          id: 'CHAMPIONS',
-          label: `Champions ${userParticipatesUcl ? '★' : ''}`,
-        },
-        {
-          id: 'MUNDIAL',
-          label: `Mundial ${userParticipatesMundial ? '★' : ''}`,
-        },
-        {
-          id: 'SUPER_MUNDIAL',
-          label: `Super Mundial ${userParticipatesSuperMundial ? '★' : ''}`,
-        },
-        {
-          id: 'HALL',
-          label:
-            seasonHistory.length > 0 ? `Hall (${seasonHistory.length})` : 'Hall',
-        },
-      ]
-    : [
-        { id: 'A', label: `Série A ${userDivision === 'A' ? '★' : ''}` },
-        { id: 'B', label: `Série B ${userDivision === 'B' ? '★' : ''}` },
-        {
-          id: 'COPA_DO_BRASIL',
-          label: `Copa do Brasil ${userParticipatesCdb ? '★' : ''}`,
-        },
-        {
-          id: 'LIBERTADORES',
-          label: `Libertadores ${userParticipatesLib ? '★' : ''}`,
-        },
-        {
-          id: 'CHAMPIONS',
-          label: 'Champions',
-        },
-        {
-          id: 'MUNDIAL',
-          label: `Mundial ${userParticipatesMundial ? '★' : ''}`,
-        },
-        {
-          id: 'SUPER_MUNDIAL',
-          label: `Super Mundial ${userParticipatesSuperMundial ? '★' : ''}`,
-        },
-        {
-          id: 'HALL',
-          label:
-            seasonHistory.length > 0 ? `Hall (${seasonHistory.length})` : 'Hall',
-        },
-      ];
+  const myTabIds = new Set<CompTab>(myCompetitionTabs.map((t) => t.id));
+
+  // Block 2: Outras Ligas / Mundo (All remaining leagues, cups & Hall of Champions)
+  const allLeaguesCatalog: Array<{ id: CompTab; label: string }> = [
+    { id: 'A', label: 'Brasileirão Série A' },
+    { id: 'B', label: 'Brasileirão Série B' },
+    { id: 'PL', label: 'Premier League' },
+    { id: 'LALIGA', label: 'La Liga' },
+    { id: 'BUNDESLIGA', label: 'Bundesliga' },
+    { id: 'SERIE_A_IT', label: 'Serie A Italiana' },
+    { id: 'LIGUE_1', label: 'Ligue 1' },
+    { id: 'LIGA_PORTUGAL', label: 'Liga Portugal' },
+  ];
+
+  const allCupsCatalog: Array<{ id: CompTab; label: string }> = [
+    { id: 'COPA_DO_BRASIL', label: 'Copa do Brasil' },
+    { id: 'LIBERTADORES', label: 'Libertadores' },
+    { id: 'CHAMPIONS', label: 'Champions League' },
+    { id: 'MUNDIAL', label: 'Mundial de Clubes' },
+    { id: 'SUPER_MUNDIAL', label: 'Super Mundial' },
+  ];
+
+  const otherLeagues = allLeaguesCatalog.filter((item) => !myTabIds.has(item.id));
+  const otherCups = allCupsCatalog.filter((item) => !myTabIds.has(item.id));
+  const isViewingOtherComp = !myTabIds.has(viewedTab);
 
   return (
-    <div className="space-y-5">
-      {/* Header + Competition Tabs */}
-      <div className="flex flex-col gap-4 pb-2 border-b border-white/[0.07]">
-        <div className="flex items-center gap-3.5">
+    <div data-testid="competitions-view" className="space-y-4">
+      {/* Compact Header + 2-Block Selector (Minhas Competições + Outras Ligas / Mundo) */}
+      <div className="flex flex-col gap-3 pb-3 border-b border-white/[0.07]">
+        <div className="flex items-center gap-3">
           {viewedTab !== 'HALL' && (
             <CompetitionLogo competition={viewedTab} size="lg" />
           )}
           <div className="min-w-0">
-            <span className="block text-xs sm:text-sm font-normal text-zinc-400 tracking-wide">
-              {headerSubtitle}
-            </span>
-            <h2 className="font-display text-3xl sm:text-5xl font-extrabold uppercase tracking-tight text-white leading-[0.95] mt-0.5">
+            <h2 className="font-display text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-white leading-none truncate">
               {headerTitle}
             </h2>
+            <span className="block text-xs text-zinc-400 mt-1 truncate">
+              {headerSubtitle}
+            </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Competition Selector */}
-          <div className="flex flex-wrap items-center gap-1 bg-[#14171f] p-1 rounded-2xl sm:rounded-full border border-white/[0.08]">
-            {competitionTabs.map((tab) => (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* Block 1: Minhas Competições (1-click tabs) */}
+          <div
+            data-testid="competitions-mine-bar"
+            className="flex items-center gap-1 overflow-x-auto bg-[#14171f] p-1 rounded-xl border border-white/[0.08]"
+          >
+            <span className="hidden md:inline px-2 text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap shrink-0">
+              Minhas
+            </span>
+            {myCompetitionTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -541,18 +530,72 @@ export const CompetitionsView: React.FC<CompetitionsViewProps> = ({
                   setViewedTab(tab.id);
                   setZoneFilter('ALL');
                 }}
-                className={`px-3 py-1.5 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`h-8 px-3 rounded-lg text-xs font-extrabold transition-colors whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
                   viewedTab === tab.id
                     ? 'bg-[#b5ff00] text-[#090a0f]'
-                    : 'text-zinc-400 hover:text-white'
+                    : 'text-zinc-300 hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
-                {tab.id !== 'HALL' && (
-                  <CompetitionLogo competition={tab.id} size="xs" />
-                )}
-                <span>{tab.label.trim()}</span>
+                <CompetitionLogo competition={tab.id} size="xs" />
+                <span>{tab.label}</span>
               </button>
             ))}
+          </div>
+
+          {/* Block 2: Outras Ligas / Mundo (Compact Selector) */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative flex-1 sm:flex-none flex items-center">
+              <Globe2 className="w-3.5 h-3.5 text-[#b5ff00] absolute left-3 pointer-events-none" />
+              <select
+                aria-label="Outras Ligas e Competições do Mundo"
+                data-testid="competitions-other-select"
+                value={isViewingOtherComp ? viewedTab : ''}
+                onChange={(e) => {
+                  const val = e.target.value as CompTab | '';
+                  if (!val) return;
+                  setViewedTab(val);
+                  setZoneFilter('ALL');
+                }}
+                className={`w-full sm:w-auto h-10 pl-8 pr-8 rounded-xl text-xs font-bold border transition-colors focus:outline-none focus:border-[#b5ff00] cursor-pointer ${
+                  isViewingOtherComp
+                    ? 'bg-[#b5ff00]/15 border-[#b5ff00] text-[#b5ff00]'
+                    : 'bg-[#14171f] border-white/[0.09] text-zinc-200 hover:text-white'
+                }`}
+              >
+                <option value="" className="bg-[#14171f] text-zinc-300">
+                  Outras Ligas / Mundo
+                </option>
+                <optgroup label="Ligas do Mundo" className="bg-[#14171f] text-zinc-400">
+                  {otherLeagues.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                      className="bg-[#14171f] text-white"
+                    >
+                      {item.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Copas & Mundiais" className="bg-[#14171f] text-zinc-400">
+                  {otherCups.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                      className="bg-[#14171f] text-white"
+                    >
+                      {item.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Histórico" className="bg-[#14171f] text-zinc-400">
+                  <option value="HALL" className="bg-[#14171f] text-white">
+                    {seasonHistory.length > 0
+                      ? `Hall de Campeões (${seasonHistory.length})`
+                      : 'Hall de Campeões'}
+                  </option>
+                </optgroup>
+              </select>
+            </div>
           </div>
         </div>
       </div>

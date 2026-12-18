@@ -8,8 +8,26 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Prancheta" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="./pwa-512x512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <script>
+      (function () {
+        window.__pwaDeferredPrompt = null;
+        window.__pwaInstalled = false;
+        window.addEventListener('beforeinstallprompt', function (event) {
+          event.preventDefault();
+          window.__pwaDeferredPrompt = event;
+          window.dispatchEvent(new CustomEvent('pwa:beforeinstallprompt'));
+        });
+        window.addEventListener('appinstalled', function () {
+          window.__pwaDeferredPrompt = null;
+          window.__pwaInstalled = true;
+          window.dispatchEvent(new CustomEvent('pwa:appinstalled'));
+        });
+      })();
+    </script>
     <title>Prancheta Pro — Football Manager 2026</title>
     <meta name="description" content="Simulador analítico de gestão esportiva e tática de futebol com motor de partida 2D em tempo real, prancheta tática e Brasileirão 2026 Série A e B com 40 clubes reais." />
     <meta property="og:title" content="Prancheta Pro — Football Manager 2026" />

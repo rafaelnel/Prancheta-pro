@@ -11,6 +11,7 @@ import {
   Copy,
   Check,
   MoreVertical,
+  ExternalLink,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -24,11 +25,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showModal, setShowModal] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [isPrompting, setIsPrompting] = useState(false);
 
   // Already running as an installed standalone PWA -> hide button cleanly
   if (isInstalled) {
     return null;
   }
+
+  const iconSrc = `${import.meta.env.BASE_URL}pwa-192x192.png`;
+  const appUrl = typeof window !== 'undefined' ? window.location.href : '';
 
   const isEmbedded =
     typeof window !== 'undefined' && window.self !== window.top;
@@ -38,9 +43,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const handleTriggerInstall = async () => {
     if (isInstallable) {
-      const accepted = await install();
-      if (accepted) {
-        setShowModal(false);
+      setIsPrompting(true);
+      try {
+        const accepted = await install();
+        if (accepted) {
+          setShowModal(false);
+        }
+      } finally {
+        setIsPrompting(false);
       }
       return;
     }
@@ -73,26 +83,35 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       ? 'hidden sm:inline'
       : 'hidden md:inline';
 
+  const buttonLabel = isPrompting
+    ? 'Instalando...'
+    : isInstallable
+    ? variant === 'hero'
+      ? 'Instalar Aplicativo'
+      : 'Instalar App'
+    : variant === 'hero'
+    ? 'Baixar / Instalar App'
+    : 'Instalar App';
+
   return (
     <>
       <button
         type="button"
+        disabled={isPrompting}
         onClick={() => {
           void handleTriggerInstall();
         }}
         data-testid={variant === 'hero' ? 'pwa-install-hero-btn' : 'pwa-install-btn'}
         aria-label="Baixar e instalar aplicativo Prancheta Pro"
         title="Baixar e instalar Prancheta Pro no seu dispositivo (PWA)"
-        className={buttonClasses}
+        className={`${buttonClasses} disabled:opacity-60`}
       >
         {isIOS ? (
           <Smartphone className={variant === 'hero' ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
         ) : (
           <Download className={variant === 'hero' ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
         )}
-        <span className={labelClasses}>
-          {variant === 'hero' ? 'Baixar / Instalar App' : 'Baixar App'}
-        </span>
+        <span className={labelClasses}>{buttonLabel}</span>
       </button>
 
       {showModal && (
@@ -112,7 +131,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
                 <img
-                  src="/pwa-192x192.png"
+                  src={iconSrc}
                   alt="Ícone do aplicativo Prancheta Pro"
                   className="w-14 h-14 rounded-2xl border border-[#b5ff00]/40 shadow-lg shrink-0"
                 />
@@ -158,13 +177,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             {isInstallable ? (
               <button
                 type="button"
+                disabled={isPrompting}
                 onClick={() => {
                   void handleTriggerInstall();
                 }}
-                className="w-full py-3 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-4 h-4" />
-                <span>Instalar Aplicativo Agora</span>
+                <span>{isPrompting ? 'Abrindo instalador...' : 'Instalar Aplicativo Agora'}</span>
               </button>
             ) : isIOS ? (
               <ol className="space-y-2.5 text-xs text-zinc-200">
@@ -187,8 +207,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="space-y-2.5">
                 {isEmbedded && (
                   <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-3.5 py-2.5 text-[11px] text-amber-200 leading-relaxed">
-                    Para instalar o app na tela inicial ou área de trabalho, abra o link
-                    diretamente em uma aba do navegador (fora da janela embutida).
+                    O navegador bloqueia a instalação direta dentro da pré-visualização embutida.
+                    Abra o app em uma aba própria para liberar o instalador nativo com 1 clique.
                   </div>
                 )}
 
@@ -206,8 +226,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                         <Download className="w-4 h-4 text-[#b5ff00] shrink-0 mt-0.5" />
                         <span>
                           2. Selecione{' '}
-                          <strong className="text-white">Instalar aplicativo</strong> ou{' '}
-                          <strong className="text-white">Adicionar à tela inicial</strong>.
+                          <strong className="text-white">Instalar aplicativo</strong> para
+                          baixar o app nativo (não apenas atalho).
                         </span>
                       </li>
                     </>
@@ -233,25 +253,36 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </ol>
 
                 {isEmbedded && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleCopyAppUrl();
-                    }}
-                    className="w-full py-2.5 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {copiedUrl ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Link copiado! Cole em uma nova aba</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copiar link para instalar no navegador</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                    <a
+                      href={appUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 px-3 rounded-full text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      <span>Abrir em nova aba</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleCopyAppUrl();
+                      }}
+                      className="w-full py-2.5 px-3 rounded-full text-xs font-bold bg-white/[0.08] hover:bg-white/[0.14] text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedUrl ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 shrink-0 text-[#b5ff00]" />
+                          <span>Link copiado!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
+                          <span>Copiar link</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 )}
               </div>
             )}

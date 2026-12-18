@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Star,
   Zap,
+  Briefcase,
 } from 'lucide-react';
 import { Club, MatchHistoryRecord, Player, SeasonEndReport } from '../types/football';
 import {
@@ -33,6 +34,8 @@ interface SeasonEndModalProps {
   matchHistory?: MatchHistoryRecord[];
   expiringContracts?: Player[];
   onGoToContracts?: () => void;
+  pendingJobOffersCount?: number;
+  onOpenJobOffers?: () => void;
   onClose: () => void;
   onStartNextSeason: () => void;
 }
@@ -46,6 +49,8 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
   matchHistory = [],
   expiringContracts = [],
   onGoToContracts,
+  pendingJobOffersCount = 0,
+  onOpenJobOffers,
   onClose,
   onStartNextSeason,
 }) => {
@@ -707,6 +712,34 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
             </div>
           )}
           {/* 7. Expiring Contracts Alert before Season Rollover */}
+          {pendingJobOffersCount > 0 && onOpenJobOffers && (
+            <div className="bg-[#151c14] border border-[#b5ff00]/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1 text-xs">
+                <div className="font-bold text-[#b5ff00] flex items-center gap-1.5">
+                  <Briefcase className="w-3.5 h-3.5" />
+                  <span>
+                    {pendingJobOffersCount}{' '}
+                    {pendingJobOffersCount === 1
+                      ? 'proposta de outro clube recebida'
+                      : 'propostas de outros clubes recebidas'}
+                  </span>
+                </div>
+                <div className="text-zinc-200 leading-relaxed">
+                  Clubes interessados no seu trabalho enviaram propostas para a temporada{' '}
+                  {nextYear}. Você pode assumir um novo projeto mantendo seu nível, reputação e sala de troféus.
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="season-end-view-offers-btn"
+                onClick={onOpenJobOffers}
+                className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#b5ff00] hover:bg-[#c8ff33] text-[#090a0f] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Ver Propostas ({pendingJobOffersCount})
+              </button>
+            </div>
+          )}
+
           {expiringContracts.length > 0 && (
             <div className="bg-amber-950/35 border border-amber-400/45 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1 text-xs">

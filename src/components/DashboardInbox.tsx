@@ -10,6 +10,7 @@ import {
   FastForward,
   TrendingUp,
   Handshake,
+  Building2,
 } from 'lucide-react';
 import {
   Club,
@@ -67,6 +68,9 @@ interface DashboardInboxProps {
   ) => void;
   hasNewSeasonEvolutionReport?: boolean;
   onOpenNewSeasonEvolutionReport?: () => void;
+  onOpenClubCareer?: (tab?: 'INFRA' | 'CAREER' | 'OFFERS') => void;
+  hasActiveConstruction?: boolean;
+  pendingJobOffersCount?: number;
 }
 
 export const DashboardInbox: React.FC<DashboardInboxProps> = ({
@@ -88,6 +92,9 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
   pendingOffers = [],
   hasNewSeasonEvolutionReport = false,
   onOpenNewSeasonEvolutionReport,
+  onOpenClubCareer,
+  hasActiveConstruction = false,
+  pendingJobOffersCount = 0,
 }) => {
   const [matchCardTab, setMatchCardTab] = React.useState<
     'PROJECTION' | 'SCOUT'
@@ -240,14 +247,41 @@ export const DashboardInbox: React.FC<DashboardInboxProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('tactics')}
-          className="h-8 px-3 rounded-xl text-xs font-bold bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.09] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Sliders className="w-3.5 h-3.5 text-[#b5ff00]" />
-          <span>Táticas ({userClub.formation})</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenClubCareer && (
+            <button
+              type="button"
+              data-testid="open-club-career-dashboard-btn"
+              onClick={() =>
+                onOpenClubCareer(pendingJobOffersCount > 0 ? 'OFFERS' : 'INFRA')
+              }
+              className="h-8 px-3 rounded-xl text-xs font-bold bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.09] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Building2 className="w-3.5 h-3.5 text-[#b5ff00]" />
+              <span className="hidden xs:inline sm:inline">Clube &amp; Carreira</span>
+              <span className="sm:hidden">Clube</span>
+              {pendingJobOffersCount > 0 ? (
+                <span className="text-[#b5ff00] tabular-nums">
+                  ({pendingJobOffersCount})
+                </span>
+              ) : hasActiveConstruction ? (
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-[#b5ff00]"
+                  aria-label="Obra em andamento"
+                />
+              ) : null}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onNavigate('tactics')}
+            className="h-8 px-3 rounded-xl text-xs font-bold bg-[#14171f] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.09] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Sliders className="w-3.5 h-3.5 text-[#b5ff00]" />
+            <span>Táticas ({userClub.formation})</span>
+          </button>
+        </div>
       </div>
 
       {/* Urgent Contextual Banners (Single-Line Flat Strips) */}

@@ -66,6 +66,7 @@ import {
   formatInjuryDurationShort,
   rollMinuteInjuryCheck,
 } from './injuryEngine';
+import { getClubFacilityBonuses } from './clubCareerEngine';
 
 export { calculatePlayerOverall, rawScoreToOvr };
 
@@ -1353,10 +1354,12 @@ export function stepMatchMinute(
           injured: false,
           consecutiveMatches: 0,
         };
+        const facilityBonuses = getClubFacilityBonuses(club);
         const rolled = rollMinuteInjuryCheck({
           player: proxyPlayer,
           liveCondition: tok.condition,
           pressingIntensity: club.instructions?.pressingIntensity,
+          injuryRiskMultiplier: facilityBonuses.injuryRiskMultiplier,
           rng,
         });
         if (rolled) {

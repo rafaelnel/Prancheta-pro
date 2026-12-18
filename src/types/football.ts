@@ -302,6 +302,88 @@ export interface Club {
   instructions: TeamInstructions;
   starPlayers: OpponentStarPlayer[];
   recentTitles?: string[];
+  facilities?: ClubFacilitiesState;
+}
+
+export type FacilityId = 'CT' | 'STADIUM' | 'YOUTH' | 'MEDICAL';
+
+export interface FacilityConstructionProject {
+  facilityId: FacilityId;
+  title: string;
+  fromLevel: number;
+  toLevel: number;
+  cost: number;
+  totalWeeks: number;
+  totalDays: number;
+  daysRemaining: number;
+  startedAtDate: string;
+  startedYear: number;
+  expectedFinishDate: string;
+}
+
+export interface ClubFacilitiesState {
+  ctLevel: 1 | 2 | 3 | 4 | 5;
+  stadiumLevel: 1 | 2 | 3 | 4 | 5;
+  youthLevel: 1 | 2 | 3 | 4 | 5;
+  medicalLevel: 1 | 2 | 3 | 4 | 5;
+  activeConstruction: FacilityConstructionProject | null;
+}
+
+export interface ManagerTrophyRecord {
+  id: string;
+  year: number;
+  competition: string;
+  clubId: string;
+  clubName: string;
+  tier: 'DOMESTIC_CUP' | 'LEAGUE' | 'CONTINENTAL' | 'WORLD';
+}
+
+export interface ManagerClubStint {
+  clubId: string;
+  clubName: string;
+  divisionLabel: string;
+  startYear: number;
+  endYear?: number;
+  matches: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  trophiesWon: number;
+}
+
+export interface ManagerJobOffer {
+  id: string;
+  seasonYear: number;
+  clubId: string;
+  clubName: string;
+  clubShortName: string;
+  clubAbbr: string;
+  clubPrimaryColor: string;
+  division: PlayableDivision;
+  divisionLabel: string;
+  reputation: number;
+  cashBalance: number;
+  squadAvgOvr: number;
+  projectHeadline: string;
+  objective: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+}
+
+export interface ManagerCareerState {
+  reputation: number; // 1 to 100
+  xp: number;
+  level: number;
+  totalMatches: number;
+  totalWins: number;
+  totalDraws: number;
+  totalLosses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  trophies: ManagerTrophyRecord[];
+  stints: ManagerClubStint[];
+  jobOffers: ManagerJobOffer[];
+  processedMatchIds?: string[];
+  lastProcessedSeasonYear?: number;
 }
 
 export interface StandingsRow {
@@ -1098,6 +1180,7 @@ export interface CareerSaveData {
   newSeasonEvolutionReport?: NewSeasonEvolutionReport | null;
   midSeasonEvolutionProcessedYear?: number;
   negotiationStates?: Record<string, PlayerNegotiationState>;
+  managerCareer?: ManagerCareerState;
   globalScaleVersion?: number;
 }
 

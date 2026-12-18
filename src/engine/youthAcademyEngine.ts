@@ -229,6 +229,7 @@ function rollRealisticPotentialStars(params: {
   investmentConsistencyRatio: number; // 0..1 based on months/money invested
   alreadyHasFiveStarInBatch: boolean;
   alreadyHasFourHalfPlusInBatch: boolean;
+  youthStarBoostMultiplier?: number;
   rng: () => number;
 }): PotentialStars {
   const {
@@ -236,16 +237,22 @@ function rollRealisticPotentialStars(params: {
     investmentConsistencyRatio,
     alreadyHasFiveStarInBatch,
     alreadyHasFourHalfPlusInBatch,
+    youthStarBoostMultiplier = 1,
     rng,
   } = params;
 
   const baseProbs = YOUTH_TIERS[0].starProbabilities;
   const targetProbs = tierConfig.starProbabilities;
   const blend = Math.max(0.3, Math.min(1, investmentConsistencyRatio));
+  const boost = Math.max(1, Math.min(1.75, youthStarBoostMultiplier));
 
-  let p5 = baseProbs.star5 + (targetProbs.star5 - baseProbs.star5) * blend;
-  let p4 = baseProbs.star4_4_5 + (targetProbs.star4_4_5 - baseProbs.star4_4_5) * blend;
-  let p3 = baseProbs.star3_3_5 + (targetProbs.star3_3_5 - baseProbs.star3_3_5) * blend;
+  let p5 = (baseProbs.star5 + (targetProbs.star5 - baseProbs.star5) * blend) * boost;
+  let p4 =
+    (baseProbs.star4_4_5 + (targetProbs.star4_4_5 - baseProbs.star4_4_5) * blend) *
+    boost;
+  let p3 =
+    (baseProbs.star3_3_5 + (targetProbs.star3_3_5 - baseProbs.star3_3_5) * blend) *
+    Math.min(1.3, 1 + (boost - 1) * 0.55);
 
   // Prevent multiple 5★ phenomena in the same batch
   if (alreadyHasFiveStarInBatch && p5 > 0) {
@@ -662,6 +669,7 @@ export function evolveYouthAcademyRoster(params: {
   clubReputation: number;
   division: ClubDivision;
   phase: 'MID_SEASON' | 'SEASON_END';
+  youthExtraGrowthChance?: number;
   rng?: () => number;
 }): {
   updatedAcademy: YouthAcademyState;
@@ -674,6 +682,7 @@ export function evolveYouthAcademyRoster(params: {
     clubReputation,
     division,
     phase,
+    youthExtraGrowthChance = 0,
     rng = Math.random,
   } = params;
 
@@ -716,13 +725,20 @@ export function evolveYouthAcademyRoster(params: {
     );
     const headroom = Math.max(0, academyCeiling - currentOvr);
 
-    const ovrGain = rollYouthAcademyOvrGain({
+    let ovrGain = rollYouthAcademyOvrGain({
       stars,
       headroom,
       currentOvr,
       phase,
       rng,
     });
+    if (
+      youthExtraGrowthChance > 0 &&
+      headroom > Math.max(0, ovrGain) &&
+      rng() < Math.min(0.45, youthExtraGrowthChance)
+    ) {
+      ovrGain = Math.min(headroom, Math.max(0, ovrGain) + 1);
+    }
 
     let evolvedAttrs: PlayerAttributes = { ...yp.attributes };
     if (ovrGain > 0) {
@@ -837,6 +853,8 @@ export function generateYouthRegens(params: {
   clubReputation: number;
   division: ClubDivision;
   seasonYear: number;
+  youthStarBoostMultiplier?: number;
+  youthExtraGrowthChance?: number;
   rng?: () => number;
 }): {
   newPlayers: Player[];
@@ -849,6 +867,8 @@ export function generateYouthRegens(params: {
     clubReputation,
     division,
     seasonYear,
+    youthStarBoostMultiplier = 1,
+    youthExtraGrowthChance = 0,
     rng = Math.random,
   } = params;
 
@@ -875,6 +895,7 @@ export function generateYouthRegens(params: {
     clubReputation,
     division,
     phase: 'SEASON_END',
+    youthExtraGrowthChance,
     rng,
   });
   const agedYouthRoster = evolvedExisting.updatedYouthRoster;
@@ -913,6 +934,7 @@ export function generateYouthRegens(params: {
       investmentConsistencyRatio,
       alreadyHasFiveStarInBatch,
       alreadyHasFourHalfPlusInBatch,
+      youthStarBoostMultiplier,
       rng,
     });
 

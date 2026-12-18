@@ -9,6 +9,7 @@ import {
   History,
   ChevronDown,
   ChevronUp,
+  Building2,
 } from 'lucide-react';
 import {
   Club,
@@ -54,6 +55,9 @@ interface MatchEngineViewProps {
   onInstantFinishMatch: () => void;
   onProceedAfterFullTime: () => void;
   onExitPreMatch?: () => void;
+  onOpenClubCareer?: (tab?: 'INFRA' | 'CAREER' | 'OFFERS') => void;
+  hasActiveConstruction?: boolean;
+  pendingJobOffersCount?: number;
 }
 
 export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
@@ -74,6 +78,9 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
   onInstantFinishMatch,
   onProceedAfterFullTime,
   onExitPreMatch,
+  onOpenClubCareer,
+  hasActiveConstruction = false,
+  pendingJobOffersCount = 0,
 }) => {
   const [showSubsPanel, setShowSubsPanel] = useState(true);
   const [suggestionIndex, setSuggestionIndex] = useState(0);
@@ -657,24 +664,52 @@ export const MatchEngineView: React.FC<MatchEngineViewProps> = ({
               </div>
             </div>
 
-            {/* Flat Hairline-Divided Live Probability Strip */}
-            <div className="grid grid-cols-3 divide-x divide-white/[0.07] border border-white/[0.07] rounded-xl bg-[#0b0c10]/60 py-1.5 sm:w-72 text-center font-mono tabular-nums">
-              <div className="px-2">
-                <span className="text-[10px] text-zinc-400 mr-1">
-                  {homeClub.abbr}
-                </span>
-                <strong className="text-xs text-[#b5ff00]">{homeProb}%</strong>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Flat Hairline-Divided Live Probability Strip */}
+              <div className="grid grid-cols-3 divide-x divide-white/[0.07] border border-white/[0.07] rounded-xl bg-[#0b0c10]/60 py-1.5 sm:w-72 flex-1 sm:flex-none text-center font-mono tabular-nums">
+                <div className="px-2">
+                  <span className="text-[10px] text-zinc-400 mr-1">
+                    {homeClub.abbr}
+                  </span>
+                  <strong className="text-xs text-[#b5ff00]">{homeProb}%</strong>
+                </div>
+                <div className="px-2">
+                  <span className="text-[10px] text-zinc-400 mr-1">EMP</span>
+                  <strong className="text-xs text-white">{drawProb}%</strong>
+                </div>
+                <div className="px-2">
+                  <span className="text-[10px] text-zinc-400 mr-1">
+                    {awayClub.abbr}
+                  </span>
+                  <strong className="text-xs text-zinc-300">{awayProb}%</strong>
+                </div>
               </div>
-              <div className="px-2">
-                <span className="text-[10px] text-zinc-400 mr-1">EMP</span>
-                <strong className="text-xs text-white">{drawProb}%</strong>
-              </div>
-              <div className="px-2">
-                <span className="text-[10px] text-zinc-400 mr-1">
-                  {awayClub.abbr}
-                </span>
-                <strong className="text-xs text-zinc-300">{awayProb}%</strong>
-              </div>
+
+              {match.phase === 'PRE_MATCH' && onOpenClubCareer && (
+                <button
+                  type="button"
+                  data-testid="open-club-career-prematch-btn"
+                  onClick={() =>
+                    onOpenClubCareer(
+                      pendingJobOffersCount > 0 ? 'OFFERS' : 'INFRA'
+                    )
+                  }
+                  className="h-8 px-3 rounded-xl text-xs font-bold bg-[#0b0c10] hover:bg-white/[0.08] text-zinc-200 border border-white/[0.09] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Building2 className="w-3.5 h-3.5 text-[#b5ff00]" />
+                  <span>Clube &amp; Carreira</span>
+                  {pendingJobOffersCount > 0 ? (
+                    <span className="text-[#b5ff00] tabular-nums">
+                      ({pendingJobOffersCount})
+                    </span>
+                  ) : hasActiveConstruction ? (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-[#b5ff00]"
+                      aria-label="Obra em andamento"
+                    />
+                  ) : null}
+                </button>
+              )}
             </div>
           </div>
         )}

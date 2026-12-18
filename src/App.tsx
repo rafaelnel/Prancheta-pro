@@ -50,6 +50,7 @@ import {
   getPlayableDivisionForClub,
   getPlayableLeagueLabel,
   getPlayableLeagueShortLabel,
+  getSecondaryPlayableDivision,
   isEuropeanPlayableDivision,
 } from './data/initialDatabase';
 import {
@@ -115,11 +116,13 @@ import {
   ClubFinanceLedger,
   ContractRenewalOutcome,
   CopaDoBrasilState,
+  FacilityId,
   FormationType,
   InboxMessage,
   IncomingTransferOffer,
   LibertadoresState,
   LiveMatchState,
+  ManagerCareerState,
   MarketPlayerListing,
   MatchHistoryRecord,
   MentalityType,
@@ -170,6 +173,20 @@ import { FinancesView } from './components/FinancesView';
 import { PlayerProfileModal } from './components/PlayerProfileModal';
 import { SeasonEndModal } from './components/SeasonEndModal';
 import { NewSeasonEvolutionModal } from './components/NewSeasonEvolutionModal';
+import {
+  ClubCareerModal,
+  ClubCareerModalTab,
+} from './components/ClubCareerModal';
+import {
+  advanceClubConstructionByDays,
+  applySeasonEndManagerProgression,
+  buildClubSwitchSquadsAndCareer,
+  ensureManagerCareer,
+  getClubFacilities,
+  getClubFacilityBonuses,
+  recordManagerMatchResult,
+  startFacilityConstruction,
+} from './engine/clubCareerEngine';
 import { computeStarterMetrics } from './engine/seasonStarterOvrChart';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -453,6 +470,22 @@ export default function App() {
       initialAutostartSave?.currentYear ?? 2026
     );
   });
+
+  const [managerCareer, setManagerCareer] = useState<ManagerCareerState>(() => {
+    const initClubs = initialAutostartSave?.clubs || ALL_WORLD_CLUBS;
+    const initCid = initialAutostartSave?.userClubId || USER_CLUB_ID;
+    const initClub = initClubs.find((c) => c.id === initCid) || initClubs[0];
+    return ensureManagerCareer({
+      existing: initialAutostartSave?.managerCareer,
+      club: initClub,
+      seasonYear: initialAutostartSave?.currentYear ?? 2026,
+      matchHistory: initialAutostartSave?.matchHistory || [],
+    });
+  });
+  const [isClubCareerModalOpen, setIsClubCareerModalOpen] =
+    useState<boolean>(false);
+  const [clubCareerInitialTab, setClubCareerInitialTab] =
+    useState<ClubCareerModalTab>('INFRA');
 
   const handleUpdateYouthAcademySettings = (
     tier: YouthInvestmentTier,
@@ -951,6 +984,7 @@ export default function App() {
             ? override.midSeasonEvolutionProcessedYear
             : midSeasonEvolutionProcessedYear,
         negotiationStates: override?.negotiationStates ?? negotiationStates,
+        managerCareer: override?.managerCareer ?? managerCareer,
       };
 
       const stamped = saveCareerToSlot(payload);
@@ -1160,6 +1194,15 @@ export default function App() {
     setIsMatchDay(save.isMatchDay);
     setMatchState({ ...save.matchState, isRunning: false });
     setMatchHistory(save.matchHistory || []);
+    setManagerCareer(
+      ensureManagerCareer({
+        existing: save.managerCareer,
+        club: saveClub,
+        seasonYear: year,
+        matchHistory: save.matchHistory || [],
+      })
+    );
+    setIsClubCareerModalOpen(false);
     setInspectedPlayerId(null);
     setInspectedExternalPlayer(null);
     setInspectedExternalListing(null);
@@ -1803,6 +1846,7 @@ export default function App() {
           redCard: ycCount >= 2,
           clubReputation: userClub.reputation,
           division: userClub.division,
+          trainingMultiplier: getClubFacilityBonuses(userClub).ctEvolutionMultiplier,
         });
       });
 
@@ -1912,6 +1956,8 @@ export default function App() {
           clubReputation: evolvedUserClub.reputation,
           division: evolvedUserClub.division,
           phase: 'MID_SEASON',
+          youthExtraGrowthChance:
+            getClubFacilityBonuses(evolvedUserClub).youthExtraGrowthChance,
         }).updatedAcademy;
         newMidSeasonProcessedYear = currentYear;
         setMidSeasonEvolutionProcessedYear(currentYear);
@@ -2006,6 +2052,11 @@ export default function App() {
         newMatchRecord,
         ...matchHistory.filter((m) => m.id !== newMatchRecord.id),
       ];
+      const updatedManagerCareer = recordManagerMatchResult(
+        managerCareer,
+        newMatchRecord,
+        userClub
+      );
 
       setClubs(finalClubs);
       setSquad(finalSquad);
@@ -2026,6 +2077,7 @@ export default function App() {
       setMessages(updatedMessages);
       setMatchState(processedMatchState);
       setMatchHistory(updatedMatchHistory);
+      setManagerCareer(updatedManagerCareer);
 
       persistCareer({
         clubs: finalClubs,
@@ -2047,6 +2099,7 @@ export default function App() {
         messages: updatedMessages,
         matchState: processedMatchState,
         matchHistory: updatedMatchHistory,
+        managerCareer: updatedManagerCareer,
         midSeasonEvolutionProcessedYear: newMidSeasonProcessedYear,
       });
     }
@@ -2666,10 +2719,51 @@ export default function App() {
         actionTargetTab: 'competitions',
       };
 
+      const simDaysElapsed = Math.max(
+        0,
+        finalSnap.dayOffset - autoSimUi.startDayOffset
+      );
+      const constructionTick =
+        simDaysElapsed > 0
+          ? advanceClubConstructionByDays({
+              club,
+              daysElapsed: simDaysElapsed,
+              dateLabel: formatCalendarDate(finalSnap.dayOffset, yr),
+            })
+          : { updatedClub: club, completedProject: null, inboxMessage: null };
+
+      const clubsAfterSimConstruction = constructionTick.completedProject ||
+        constructionTick.updatedClub !== club
+        ? finalSnap.clubs.map((c) =>
+            c.id === finalSnap.userClubId ? constructionTick.updatedClub : c
+          )
+        : finalSnap.clubs;
+
+      const simMessagesBase = [
+        ...(constructionTick.inboxMessage ? [constructionTick.inboxMessage] : []),
+        summaryMsg,
+        ...finalSnap.messages,
+      ].slice(0, 80);
+
       const withSummary: AutoSimCareerSnapshot = {
         ...finalSnap,
-        messages: [summaryMsg, ...finalSnap.messages].slice(0, 80),
+        clubs: clubsAfterSimConstruction,
+        messages: simMessagesBase,
       };
+
+      // Update manager career stats from newly simulated matches
+      const existingHistoryIds = new Set(matchHistory.map((m) => m.id));
+      const newlySimulatedMatches = (withSummary.matchHistory || [])
+        .filter((m) => !existingHistoryIds.has(m.id))
+        .reverse();
+      let nextCareerAfterSim = managerCareer;
+      for (const rec of newlySimulatedMatches) {
+        nextCareerAfterSim = recordManagerMatchResult(
+          nextCareerAfterSim,
+          rec,
+          constructionTick.updatedClub
+        );
+      }
 
       const finishedAfterAuto = checkSeasonCompleted(withSummary);
       const generatedReport = finishedAfterAuto
@@ -2690,43 +2784,78 @@ export default function App() {
           })
         : null;
 
-      applyAutoSimSnapshotToState(withSummary);
+      let finalSimMessages = withSummary.messages;
+      if (generatedReport) {
+        const endProg = applySeasonEndManagerProgression({
+          career: nextCareerAfterSim,
+          report: generatedReport,
+          userClub: constructionTick.updatedClub,
+          clubs: withSummary.clubs,
+          aiSquads: withSummary.aiSquads || aiSquads,
+        });
+        nextCareerAfterSim = endProg.updatedCareer;
+        if (endProg.offersInboxMessage) {
+          finalSimMessages = [endProg.offersInboxMessage, ...finalSimMessages].slice(
+            0,
+            80
+          );
+        }
+      }
+
+      const finalSimSnapshot: AutoSimCareerSnapshot = {
+        ...withSummary,
+        messages: finalSimMessages,
+      };
+
+      applyAutoSimSnapshotToState(finalSimSnapshot);
+      setManagerCareer(nextCareerAfterSim);
       if (generatedReport) {
         setSeasonEndReport(generatedReport);
       }
 
       const stepComp =
-        SEASON_CALENDAR[withSummary.seasonStepIndex]?.competition || 'BRASILEIRAO';
+        SEASON_CALENDAR[finalSimSnapshot.seasonStepIndex]?.competition ||
+        'BRASILEIRAO';
       persistCareer({
-        clubs: withSummary.clubs,
-        squad: withSummary.squad,
-        aiSquads: withSummary.aiSquads,
-        standings: withSummary.standings,
-        fixtures: withSummary.fixtures,
-        secondaryStandings: withSummary.secondaryStandings,
-        secondaryFixtures: withSummary.secondaryFixtures,
-        copaDoBrasil: withSummary.copaDoBrasil,
-        libertadores: withSummary.libertadores,
-        championsLeague: withSummary.championsLeague,
-        mundial: withSummary.mundial,
-        superMundial: withSummary.superMundial,
-        messages: withSummary.messages,
-        matchState: withSummary.matchState,
-        matchHistory: withSummary.matchHistory,
+        clubs: finalSimSnapshot.clubs,
+        squad: finalSimSnapshot.squad,
+        aiSquads: finalSimSnapshot.aiSquads,
+        standings: finalSimSnapshot.standings,
+        fixtures: finalSimSnapshot.fixtures,
+        secondaryStandings: finalSimSnapshot.secondaryStandings,
+        secondaryFixtures: finalSimSnapshot.secondaryFixtures,
+        copaDoBrasil: finalSimSnapshot.copaDoBrasil,
+        libertadores: finalSimSnapshot.libertadores,
+        championsLeague: finalSimSnapshot.championsLeague,
+        mundial: finalSimSnapshot.mundial,
+        superMundial: finalSimSnapshot.superMundial,
+        messages: finalSimSnapshot.messages,
+        matchState: finalSimSnapshot.matchState,
+        matchHistory: finalSimSnapshot.matchHistory,
+        managerCareer: nextCareerAfterSim,
         currentYear: yr,
-        seasonStepIndex: withSummary.seasonStepIndex,
+        seasonStepIndex: finalSimSnapshot.seasonStepIndex,
         activeCompetition: stepComp,
-        currentRound: withSummary.currentRound,
-        dayOffset: withSummary.dayOffset,
-        isMatchDay: withSummary.isMatchDay,
-        pendingOffers: withSummary.pendingOffers,
-        transferHistory: withSummary.transferHistory,
-        financeLedger: withSummary.financeLedger,
-        youthAcademy: withSummary.youthAcademy,
+        currentRound: finalSimSnapshot.currentRound,
+        dayOffset: finalSimSnapshot.dayOffset,
+        isMatchDay: finalSimSnapshot.isMatchDay,
+        pendingOffers: finalSimSnapshot.pendingOffers,
+        transferHistory: finalSimSnapshot.transferHistory,
+        financeLedger: finalSimSnapshot.financeLedger,
+        youthAcademy: finalSimSnapshot.youthAcademy,
         seasonEndReport: generatedReport,
       });
     },
-    [applyAutoSimSnapshotToState, persistCareer, userClub, currentYear, aiSquads]
+    [
+      applyAutoSimSnapshotToState,
+      persistCareer,
+      userClub,
+      currentYear,
+      aiSquads,
+      autoSimUi.startDayOffset,
+      matchHistory,
+      managerCareer,
+    ]
   );
 
   const handleStartAutoSimulation = (
@@ -3115,6 +3244,316 @@ export default function App() {
     finalizeAutoSimSummary,
   ]);
 
+  const handleOpenClubCareerModal = useCallback(
+    (tab: ClubCareerModalTab = 'INFRA') => {
+      setClubCareerInitialTab(tab);
+      setIsClubCareerModalOpen(true);
+    },
+    []
+  );
+
+  const userClubFacilities = useMemo(
+    () => getClubFacilities(userClub),
+    [userClub]
+  );
+  const hasActiveClubConstruction = Boolean(
+    userClubFacilities.activeConstruction
+  );
+  const pendingJobOffersCount = useMemo(
+    () => managerCareer.jobOffers.filter((o) => o.status === 'PENDING').length,
+    [managerCareer.jobOffers]
+  );
+
+  const handleStartFacilityConstruction = (facilityId: FacilityId) => {
+    const result = startFacilityConstruction({
+      club: userClub,
+      facilityId,
+      dayOffset,
+      currentYear,
+      financeLedger,
+    });
+
+    if (!result.success) {
+      showActionToast(
+        result.message || 'Não foi possível iniciar a obra.',
+        'amber'
+      );
+      return;
+    }
+
+    const updatedClubs = clubs.map((c) =>
+      c.id === userClubId ? result.updatedClub : c
+    );
+    const updatedLedger: ClubFinanceLedger =
+      result.updatedFinanceLedger || financeLedger;
+    const updatedMessages = result.inboxMessage
+      ? [result.inboxMessage, ...messages].slice(0, 80)
+      : messages;
+
+    setClubs(updatedClubs);
+    setFinanceLedger(updatedLedger);
+    setMessages(updatedMessages);
+
+    persistCareer({
+      clubs: updatedClubs,
+      financeLedger: updatedLedger,
+      messages: updatedMessages,
+    });
+
+    const costStr =
+      result.project && Number.isFinite(result.project.cost)
+        ? ` (${formatCompactBRL(result.project.cost)})`
+        : '';
+    showActionToast(
+      `✓ ${result.message}${costStr}`,
+      'emerald'
+    );
+  };
+
+  const handleRejectJobOffer = (offerId: string) => {
+    const updatedCareer: ManagerCareerState = {
+      ...managerCareer,
+      jobOffers: managerCareer.jobOffers.map((o) =>
+        o.id === offerId ? { ...o, status: 'REJECTED' } : o
+      ),
+    };
+    setManagerCareer(updatedCareer);
+    persistCareer({ managerCareer: updatedCareer });
+    showActionToast('Proposta recusada.', 'cyan');
+  };
+
+  const handleAcceptJobOffer = (offerId: string) => {
+    const offer = managerCareer.jobOffers.find(
+      (o) => o.id === offerId && o.status === 'PENDING'
+    );
+    if (!offer) return;
+
+    // 1. Archive & rollover the completed season cleanly with the outgoing club
+    const rollover = executeNewSeasonRollover({
+      currentYear,
+      clubs,
+      userClubId,
+      userSquad: squad,
+      aiSquads,
+      freeAgents,
+      loanedOutPlayers,
+      standings,
+      secondaryStandings,
+      copaDoBrasil,
+      libertadores,
+      championsLeague,
+      mundial,
+      superMundial,
+      accumulatedUclChampions,
+      accumulatedLibChampions,
+      seasonHistory,
+      matchHistory,
+      managerName,
+      youthAcademy,
+    });
+
+    // 2. Switch manager career & squads to the new club for the upcoming season
+    const switched = buildClubSwitchSquadsAndCareer({
+      career: managerCareer,
+      offer,
+      oldClubId: userClubId,
+      oldUserSquad: rollover.updatedUserSquad,
+      aiSquads: rollover.updatedAiSquads,
+      clubs: rollover.updatedClubs,
+      seasonYear: currentYear,
+    });
+
+    const newClub =
+      rollover.updatedClubs.find((c) => c.id === switched.nextUserClubId) ||
+      rollover.updatedClubs[0];
+    const nextDivision = getPlayableDivisionForClub(newClub);
+    const otherDivision = getSecondaryPlayableDivision(nextDivision);
+    const nextIsEuro = isEuropeanPlayableDivision(nextDivision);
+
+    const nextStandings = getInitialStandingsForDivision(
+      nextDivision,
+      rollover.updatedClubs
+    );
+    const nextFixtures = generateLeagueSchedule(
+      switched.nextUserClubId,
+      nextDivision,
+      rollover.updatedClubs
+    );
+    const nextSecondaryStandings = getInitialStandingsForDivision(
+      otherDivision,
+      rollover.updatedClubs
+    );
+    const nextSecondaryFixtures = generateLeagueSchedule(
+      '__none__',
+      otherDivision,
+      rollover.updatedClubs
+    );
+
+    const nextCopaDoBrasil = createInitialCopaDoBrasil(
+      switched.nextUserClubId,
+      rollover.updatedClubs
+    );
+    const nextLibertadores = createInitialLibertadores(
+      switched.nextUserClubId,
+      rollover.report.libertadoresQualifiedBrIds,
+      rollover.nextYear
+    );
+    const nextChampionsLeague = createInitialChampionsLeague(
+      rollover.nextYear,
+      rollover.updatedClubs,
+      nextIsEuro ? switched.nextUserClubId : undefined
+    );
+    const nextMundial = createInitialMundial(rollover.nextYear);
+    const nextSuperMundial = createInitialSuperMundial({
+      seasonYear: rollover.nextYear,
+      userClubId: switched.nextUserClubId,
+      clubsPool: rollover.updatedClubs,
+      accumulatedUclChampions: rollover.nextAccumulatedUclChampions,
+      accumulatedLibChampions: rollover.nextAccumulatedLibChampions,
+      libertadoresQualifiedBrIds: rollover.report.libertadoresQualifiedBrIds,
+    });
+
+    const nextYouthAcademy = createInitialYouthAcademy(
+      newClub.id,
+      newClub.reputation,
+      newClub.division,
+      rollover.nextYear
+    );
+    const nextFinanceLedger = createInitialFinanceLedger(
+      newClub,
+      switched.nextUserSquad,
+      rollover.nextYear
+    );
+
+    const r1Fix =
+      nextFixtures.find((f) => f.roundNumber === 1 && f.isUserMatch) ||
+      nextFixtures[0];
+    const r1Home =
+      rollover.updatedClubs.find((c) => c.id === r1Fix.homeClubId) ||
+      rollover.updatedClubs[0];
+    const r1Away =
+      rollover.updatedClubs.find((c) => c.id === r1Fix.awayClubId) ||
+      rollover.updatedClubs[1];
+
+    const nextMatchState = createInitialMatchState(
+      1,
+      r1Fix,
+      r1Home,
+      r1Away,
+      switched.nextUserSquad,
+      switched.nextUserClubId,
+      [],
+      switched.nextAiSquads
+    );
+
+    const welcomeMsg: InboxMessage = {
+      id: `msg-new-club-${newClub.id}-${rollover.nextYear}`,
+      date: `28 Jan ${rollover.nextYear} · Apresentação`,
+      sender: `Diretoria do ${newClub.shortName}`,
+      senderRole: 'Presidência',
+      subject: `Bem-vindo ao ${newClub.shortName}, ${managerName}!`,
+      category: 'Diretoria',
+      priority: 'positive',
+      read: false,
+      body: [
+        `É oficial: você assumiu o comando técnico do ${newClub.name} para a temporada ${rollover.nextYear}.`,
+        `Meta definida pela diretoria: ${offer.objective}. Todo o seu histórico, nível de técnico e sala de troféus acompanham sua trajetória.`,
+      ],
+      bulletPoints: [
+        `Competição principal: ${getPlayableLeagueLabel(nextDivision)}`,
+        `Caixa inicial disponível: ${formatCompactBRL(newClub.cashBalance)}`,
+        `Elenco principal: ${switched.nextUserSquad.length} atletas relacionados`,
+      ],
+      actionLabel: 'Analisar Elenco',
+      actionTargetTab: 'squad',
+    };
+
+    const nextHistory = [
+      rollover.archiveEntry,
+      ...seasonHistory.filter((h) => h.year !== rollover.archiveEntry.year),
+    ];
+
+    setUserClubId(switched.nextUserClubId);
+    setCurrentYear(rollover.nextYear);
+    setClubs(rollover.updatedClubs);
+    setSquad(switched.nextUserSquad);
+    setAiSquads(switched.nextAiSquads);
+    setFreeAgents(rollover.updatedFreeAgents);
+    setLoanedOutPlayers([]);
+    setStandings(nextStandings);
+    setFixtures(nextFixtures);
+    setSecondaryStandings(nextSecondaryStandings);
+    setSecondaryFixtures(nextSecondaryFixtures);
+    setCopaDoBrasil(nextCopaDoBrasil);
+    setLibertadores(nextLibertadores);
+    setChampionsLeague(nextChampionsLeague);
+    setMundial(nextMundial);
+    setSuperMundial(nextSuperMundial);
+    setAccumulatedUclChampions(rollover.nextAccumulatedUclChampions);
+    setAccumulatedLibChampions(rollover.nextAccumulatedLibChampions);
+    setFinanceLedger(nextFinanceLedger);
+    setYouthAcademy(nextYouthAcademy);
+    setMatchState(nextMatchState);
+    setMessages([welcomeMsg]);
+    setSeasonHistory(nextHistory);
+    setManagerCareer(switched.nextCareer);
+    setTransferredOutClubPlayerIds([]);
+    setPendingOffers([]);
+    setSeasonStepIndex(0);
+    setCurrentRound(1);
+    setDayOffset(0);
+    setIsMatchDay(false);
+    setSeasonEndReport(null);
+    setIsSeasonEndModalOpen(false);
+    setIsClubCareerModalOpen(false);
+    setNewSeasonEvolutionReport(null);
+    setIsNewSeasonEvolutionModalOpen(false);
+    setMarketFeedback(null);
+    setActiveTab('inbox');
+
+    persistCareer({
+      userClubId: switched.nextUserClubId,
+      currentYear: rollover.nextYear,
+      division: nextDivision,
+      clubs: rollover.updatedClubs,
+      squad: switched.nextUserSquad,
+      aiSquads: switched.nextAiSquads,
+      freeAgents: rollover.updatedFreeAgents,
+      loanedOutPlayers: [],
+      standings: nextStandings,
+      fixtures: nextFixtures,
+      secondaryStandings: nextSecondaryStandings,
+      secondaryFixtures: nextSecondaryFixtures,
+      copaDoBrasil: nextCopaDoBrasil,
+      libertadores: nextLibertadores,
+      championsLeague: nextChampionsLeague,
+      mundial: nextMundial,
+      superMundial: nextSuperMundial,
+      accumulatedUclChampions: rollover.nextAccumulatedUclChampions,
+      accumulatedLibChampions: rollover.nextAccumulatedLibChampions,
+      financeLedger: nextFinanceLedger,
+      youthAcademy: nextYouthAcademy,
+      matchState: nextMatchState,
+      messages: [welcomeMsg],
+      seasonHistory: nextHistory,
+      managerCareer: switched.nextCareer,
+      transferredOutClubPlayerIds: [],
+      pendingOffers: [],
+      seasonStepIndex: 0,
+      activeCompetition: 'BRASILEIRAO',
+      currentRound: 1,
+      dayOffset: 0,
+      isMatchDay: false,
+      seasonEndReport: null,
+      newSeasonEvolutionReport: null,
+    });
+
+    showActionToast(
+      `✓ Novo ciclo iniciado no ${newClub.shortName} (${rollover.nextYear})!`,
+      'emerald'
+    );
+  };
+
   const handleOpenSeasonEndModal = useCallback(() => {
     const report =
       seasonEndReport ||
@@ -3133,14 +3572,35 @@ export default function App() {
         superMundial,
         matchHistory,
       });
+
+    const endProg = applySeasonEndManagerProgression({
+      career: managerCareer,
+      report,
+      userClub,
+      clubs,
+      aiSquads,
+    });
+    const nextMessages = endProg.offersInboxMessage
+      ? [endProg.offersInboxMessage, ...messages].slice(0, 80)
+      : messages;
+
+    setManagerCareer(endProg.updatedCareer);
+    if (endProg.offersInboxMessage) {
+      setMessages(nextMessages);
+    }
     setSeasonEndReport(report);
     setIsSeasonEndModalOpen(true);
-    persistCareer({ seasonEndReport: report });
+    persistCareer({
+      seasonEndReport: report,
+      managerCareer: endProg.updatedCareer,
+      messages: nextMessages,
+    });
   }, [
     seasonEndReport,
     currentYear,
     clubs,
     userClubId,
+    userClub,
     squad,
     aiSquads,
     standings,
@@ -3151,6 +3611,8 @@ export default function App() {
     mundial,
     superMundial,
     matchHistory,
+    managerCareer,
+    messages,
     persistCareer,
   ]);
 
@@ -3218,6 +3680,14 @@ export default function App() {
     setMarketFeedback(null);
     setActiveTab('inbox');
 
+    const nextCareerForStay: ManagerCareerState = {
+      ...managerCareer,
+      jobOffers: managerCareer.jobOffers.map((o) =>
+        o.status === 'PENDING' ? { ...o, status: 'REJECTED' } : o
+      ),
+    };
+    setManagerCareer(nextCareerForStay);
+
     persistCareer({
       currentYear: rollover.nextYear,
       division: rollover.nextDivision,
@@ -3242,6 +3712,7 @@ export default function App() {
       matchState: rollover.nextMatchState,
       messages: rollover.nextMessages,
       seasonHistory: nextHistory,
+      managerCareer: nextCareerForStay,
       transferredOutClubPlayerIds: [],
       pendingOffers: [],
       seasonStepIndex: 0,
@@ -3646,22 +4117,48 @@ export default function App() {
     );
     const daysElapsed = Math.max(1, nextDayOffset - dayOffset);
 
-    // Recover squad condition & advance injury rehabilitation for exact days elapsed
+    // Recover squad condition & advance injury rehabilitation for exact days elapsed (boosted by DM level)
+    const userFacilityBonusesNow = getClubFacilityBonuses(userClub);
     const recoveryResult = advanceSquadRecoveryByDays(
       squad,
       daysElapsed,
-      formatCalendarDate(nextDayOffset, currentYear)
+      formatCalendarDate(nextDayOffset, currentYear),
+      {
+        dailyRecoveryMultiplier: userFacilityBonusesNow.dailyRecoveryMultiplier,
+        injuryRehabSpeedMultiplier:
+          userFacilityBonusesNow.injuryRehabSpeedMultiplier,
+      }
     );
     const recoveredSquad = recoveryResult.updatedSquad;
     if (recoveryResult.clearanceMessages.length > 0) {
       extraInboxMessages.unshift(...recoveryResult.clearanceMessages);
     }
 
+    // Advance active club facility construction by elapsed calendar days
+    const constructionTick = advanceClubConstructionByDays({
+      club: userClub,
+      daysElapsed,
+      dateLabel: formatCalendarDate(nextDayOffset, currentYear),
+    });
+    if (constructionTick.inboxMessage) {
+      extraInboxMessages.unshift(constructionTick.inboxMessage);
+      showActionToast(
+        `✓ Obra concluída: ${constructionTick.inboxMessage.subject.replace('Obra concluída: ', '')}`,
+        'emerald'
+      );
+    }
+    const clubsWithConstruction =
+      constructionTick.updatedClub !== userClub
+        ? clubs.map((c) =>
+            c.id === userClubId ? constructionTick.updatedClub : c
+          )
+        : clubs;
+
     // Check monthly sponsorship payout (-30% operational cost) & youth academy deduction if month advanced
     const prevMonth = dayOffsetToDate(dayOffset, currentYear).getMonth();
     const newMonth = dayOffsetToDate(nextDayOffset, currentYear).getMonth();
     let updatedClubs = applyAiHomeGateRevenues({
-      clubs,
+      clubs: clubsWithConstruction,
       userClubId,
       homeMatches: skippedAiHomeMatchesAll,
     }).updatedClubs;
@@ -3750,14 +4247,12 @@ export default function App() {
         clubReputation: evolvedUserClub.reputation,
         division: evolvedUserClub.division === 'B' ? 'B' : 'A',
         phase: 'MID_SEASON',
+        youthExtraGrowthChance:
+          getClubFacilityBonuses(evolvedUserClub).youthExtraGrowthChance,
       }).updatedAcademy;
       newMidSeasonProcessedYear = currentYear;
       setMidSeasonEvolutionProcessedYear(currentYear);
       nextMessagesList = [midRes.inboxMessage, ...nextMessagesList];
-    }
-
-    if (nextMessagesList !== messages) {
-      setMessages(nextMessagesList);
     }
 
     const nextMatch = createInitialMatchState(
@@ -3794,6 +4289,29 @@ export default function App() {
           matchHistory,
         })
       : null;
+
+    let nextCareerAfterSkip = managerCareer;
+    if (endReportIfFinished) {
+      const endProg = applySeasonEndManagerProgression({
+        career: managerCareer,
+        report: endReportIfFinished,
+        userClub: finalClubs.find((c) => c.id === userClubId) || userClub,
+        clubs: finalClubs,
+        aiSquads: finalAiSquads,
+      });
+      nextCareerAfterSkip = endProg.updatedCareer;
+      if (endProg.offersInboxMessage) {
+        nextMessagesList = [endProg.offersInboxMessage, ...nextMessagesList].slice(
+          0,
+          80
+        );
+      }
+      setManagerCareer(nextCareerAfterSkip);
+    }
+
+    if (nextMessagesList !== messages) {
+      setMessages(nextMessagesList);
+    }
 
     setClubs(finalClubs);
     setFinanceLedger(updatedLedger);
@@ -3836,6 +4354,7 @@ export default function App() {
       superMundial: nextSuperMundial,
       pendingOffers: nextPendingOffers,
       messages: nextMessagesList,
+      managerCareer: nextCareerAfterSkip,
       seasonStepIndex: nextIdx,
       activeCompetition: targetStep.competition,
       currentRound: nextLeagueRound,
@@ -4707,18 +5226,43 @@ export default function App() {
 
     if (!isMatchDay) {
       const nextDay = dayOffset + 1;
-      const recovery = advanceSquadRecoveryByDays(
-        squad,
-        1,
-        formatCalendarDate(nextDay, currentYear)
-      );
+      const nextDateStr = formatCalendarDate(nextDay, currentYear);
+      const facilityBonuses = getClubFacilityBonuses(userClub);
+      const recovery = advanceSquadRecoveryByDays(squad, 1, nextDateStr, {
+        dailyRecoveryMultiplier: facilityBonuses.dailyRecoveryMultiplier,
+        injuryRehabSpeedMultiplier: facilityBonuses.injuryRehabSpeedMultiplier,
+      });
+      const constructionTick = advanceClubConstructionByDays({
+        club: userClub,
+        daysElapsed: 1,
+        dateLabel: nextDateStr,
+      });
+
       setDayOffset(nextDay);
       setIsMatchDay(true);
       setSquad(recovery.updatedSquad);
-      if (recovery.clearanceMessages.length > 0) {
-        setMessages((prev) =>
-          [...recovery.clearanceMessages, ...prev].slice(0, 80)
+
+      if (constructionTick.updatedClub !== userClub) {
+        setClubs((prev) =>
+          prev.map((c) =>
+            c.id === userClubId ? constructionTick.updatedClub : c
+          )
         );
+      }
+
+      const dayMessages = [
+        ...(constructionTick.inboxMessage ? [constructionTick.inboxMessage] : []),
+        ...recovery.clearanceMessages,
+      ];
+      if (dayMessages.length > 0) {
+        setMessages((prev) => [...dayMessages, ...prev].slice(0, 80));
+      }
+      if (constructionTick.inboxMessage) {
+        showActionToast(
+          `✓ Obra concluída: ${constructionTick.inboxMessage.subject.replace('Obra concluída: ', '')}`,
+          'emerald'
+        );
+      } else if (recovery.clearanceMessages.length > 0) {
         showActionToast(
           `✓ Alta médica: ${recovery.recoveredPlayers.map((p) => p.name).join(', ')}`,
           'emerald'
@@ -4853,6 +5397,21 @@ export default function App() {
         careerSlots={slots}
         onManualSync={handleManualCloudSync}
         onNotify={showActionToast}
+      />
+
+      <ClubCareerModal
+        isOpen={isClubCareerModalOpen}
+        initialTab={clubCareerInitialTab}
+        userClub={userClub}
+        clubs={clubs}
+        managerName={managerName}
+        managerCareer={managerCareer}
+        dayOffset={dayOffset}
+        seasonYear={currentYear}
+        onClose={() => setIsClubCareerModalOpen(false)}
+        onStartFacilityConstruction={handleStartFacilityConstruction}
+        onAcceptJobOffer={handleAcceptJobOffer}
+        onRejectJobOffer={handleRejectJobOffer}
       />
     </>
   );
@@ -5094,6 +5653,9 @@ export default function App() {
                 ? () => setActiveTab('inbox')
                 : undefined
             }
+            onOpenClubCareer={handleOpenClubCareerModal}
+            hasActiveConstruction={hasActiveClubConstruction}
+            pendingJobOffersCount={pendingJobOffersCount}
           />
         </main>
         {globalOverlayNodes}
@@ -5569,6 +6131,9 @@ export default function App() {
               onOpenNewSeasonEvolutionReport={() =>
                 setIsNewSeasonEvolutionModalOpen(true)
               }
+              onOpenClubCareer={handleOpenClubCareerModal}
+              hasActiveConstruction={hasActiveClubConstruction}
+              pendingJobOffersCount={pendingJobOffersCount}
             />
           )}
 
@@ -5857,6 +6422,11 @@ export default function App() {
           setIsSeasonEndModalOpen(false);
           setFocusRenewalsSignal((s) => s + 1);
           setActiveTab('squad');
+        }}
+        pendingJobOffersCount={pendingJobOffersCount}
+        onOpenJobOffers={() => {
+          setIsSeasonEndModalOpen(false);
+          handleOpenClubCareerModal('OFFERS');
         }}
         onClose={() => setIsSeasonEndModalOpen(false)}
         onStartNextSeason={handleStartNextSeason}

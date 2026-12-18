@@ -30,6 +30,7 @@ import {
   evaluatePlayerRetirementProbability,
   processSeasonEvolutionAndAging,
 } from './economyAndEvolution';
+import { getClubFacilityBonuses } from './clubCareerEngine';
 import { generateYouthRegens } from './youthAcademyEngine';
 import {
   getRenewalEligiblePlayers,
@@ -1062,12 +1063,15 @@ export function executeNewSeasonRollover(params: {
   const r1Away =
     clubsAfterSponsor.find((c) => c.id === r1Fix.awayClubId) || clubsAfterSponsor[1];
 
+  const userFacilityBonuses = getClubFacilityBonuses(updatedUserClub);
   const youthResult = generateYouthRegens({
     academy: youthAcademy,
     clubId: userClubId,
     clubReputation: updatedUserClub.reputation,
     division: nextDivision,
     seasonYear: nextYear,
+    youthStarBoostMultiplier: userFacilityBonuses.youthStarBoostMultiplier,
+    youthExtraGrowthChance: userFacilityBonuses.youthExtraGrowthChance,
     rng,
   });
 

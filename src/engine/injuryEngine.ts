@@ -237,7 +237,8 @@ export function evaluatePlayerInjuryRisk(
     'condition' | 'age' | 'sector' | 'attributes' | 'injured' | 'consecutiveMatches'
   >,
   liveCondition?: number,
-  pressingIntensity?: TeamInstructions['pressingIntensity']
+  pressingIntensity?: TeamInstructions['pressingIntensity'],
+  injuryRiskMultiplier: number = 1
 ): PlayerInjuryRiskAssessment {
   const cond = liveCondition ?? player.condition;
   const consecutive = Math.max(0, player.consecutiveMatches ?? 0);
@@ -281,8 +282,15 @@ export function evaluatePlayerInjuryRisk(
       : 1.0;
   const sectorMult = player.sector === 'GOL' ? 0.42 : 1.0;
 
+  const safeFacilityMult = Math.max(0.45, Math.min(1.5, injuryRiskMultiplier));
   const totalMult =
-    condMult * streakMult * ageMult * staminaMult * pressingMult * sectorMult;
+    condMult *
+    streakMult *
+    ageMult *
+    staminaMult *
+    pressingMult *
+    sectorMult *
+    safeFacilityMult;
 
   // Baseline per-match injury probability for a fresh 25yo outfielder (~1.05%)
   const baseMatchProb = 0.0105;
@@ -378,6 +386,7 @@ export function rollMinuteInjuryCheck(params: {
   >;
   liveCondition: number;
   pressingIntensity?: TeamInstructions['pressingIntensity'];
+  injuryRiskMultiplier?: number;
   rng?: () => number;
 }): {
   injuryType: string;
@@ -385,11 +394,18 @@ export function rollMinuteInjuryCheck(params: {
   days: number;
   wasFatigued: boolean;
 } | null {
-  const { player, liveCondition, pressingIntensity, rng = Math.random } = params;
+  const {
+    player,
+    liveCondition,
+    pressingIntensity,
+    injuryRiskMultiplier = 1,
+    rng = Math.random,
+  } = params;
   const assessment = evaluatePlayerInjuryRisk(
     player,
     liveCondition,
-    pressingIntensity
+    pressingIntensity,
+    injuryRiskMultiplier
   );
   // Convert per-90-minute match probability to per-minute probability
   const matchProb = assessment.riskPctPerMatch / 100;
@@ -463,7 +479,11 @@ export function applyInjuryToPlayer(
 export function advanceSquadRecoveryByDays(
   squad: Player[],
   daysElapsed: number,
-  dateLabel?: string
+  dateLabel?: string,
+  medicalBonuses?: {
+    dailyRecoveryMultiplier?: number;
+    injuryRehabSpeedMultiplier?: number;
+  }
 ): {
   updatedSquad: Player[];
   recoveredPlayers: Player[];
@@ -473,6 +493,19 @@ export function advanceSquadRecoveryByDays(
     return { updatedSquad: squad, recoveredPlayers: [], clearanceMessages: [] };
   }
 
+  const dailyRecoveryMult = Math.max(
+    0.8,
+    Math.min(1.6, medicalBonuses?.dailyRecoveryMultiplier ?? 1)
+  );
+  const rehabSpeedMult = Math.max(
+    1,
+    Math.min(1.8, medicalBonuses?.injuryRehabSpeedMultiplier ?? 1)
+  );
+  const effectiveRehabDays = Math.max(
+    daysElapsed,
+    Math.round(daysElapsed * rehabSpeedMult)
+  );
+
   const recoveredPlayers: Player[] = [];
 
   const updatedSquad = squad.map((p) => {
@@ -480,12 +513,14 @@ export function advanceSquadRecoveryByDays(
     // Daily recovery: ~4.0 pts/day average (ranges ~3.3 for older/low stamina to ~4.9 for young/high stamina)
     const staminaBonus = (stamina - 13) * 0.1;
     const agePenalty = p.age >= 34 ? -0.45 : p.age >= 31 ? -0.2 : p.age <= 22 ? 0.25 : 0;
-    const dailyRecovery = Math.max(3.0, Math.min(5.2, 4.1 + staminaBonus + agePenalty));
+    const dailyRecovery =
+      Math.max(3.0, Math.min(5.2, 4.1 + staminaBonus + agePenalty)) *
+      dailyRecoveryMult;
 
-    // If injured, tick down remaining recovery days
+    // If injured, tick down remaining recovery days (accelerated by Medical Dept level)
     if (p.injured) {
       const currentDays = p.injuryDaysRemaining ?? 10;
-      const nextDays = currentDays - daysElapsed;
+      const nextDays = currentDays - effectiveRehabDays;
 
       if (nextDays <= 0) {
         const cleared: Player = {
@@ -497,7 +532,7 @@ export function advanceSquadRecoveryByDays(
           injuryDaysRemaining: 0,
           injuryTotalDays: undefined,
           // Cleared from DM with partial match fitness so manager ramps them back in
-          condition: Math.min(86, Math.max(74, Math.round(p.condition + daysElapsed * 1.5))),
+          condition: Math.min(88, Math.max(74, Math.round(p.condition + effectiveRehabDays * 1.5))),
           consecutiveMatches: 0,
         };
         recoveredPlayers.push(cleared);
@@ -509,7 +544,7 @@ export function advanceSquadRecoveryByDays(
         ...p,
         injuryDaysRemaining: nextDays,
         injuryNote: `${typeLabel} (${nextDays}d restantes)`,
-        condition: Math.min(76, Math.round(p.condition + daysElapsed * 0.8)),
+        condition: Math.min(78, Math.round(p.condition + effectiveRehabDays * 0.8)),
       };
     }
 

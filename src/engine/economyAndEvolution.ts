@@ -1926,6 +1926,7 @@ export interface DynamicPerformanceGrowthParams {
   dynamicCeilingOvr: number;
   isMidSeason?: boolean;
   peerAverageScore?: number;
+  trainingMultiplier?: number;
   rng?: () => number;
 }
 
@@ -1990,6 +1991,7 @@ export function calculateDynamicPerformanceGrowth(
     dynamicCeilingOvr,
     isMidSeason = false,
     peerAverageScore = 0.4,
+    trainingMultiplier = 1,
     rng = Math.random,
   } = params;
 
@@ -2049,8 +2051,12 @@ export function calculateDynamicPerformanceGrowth(
     statsBonusFactor += 0.20;
   }
 
-  // Multiplicador consolidado de crescimento
-  let growthMultiplier = Number((ratingFactor + statsBonusFactor).toFixed(2));
+  // Multiplicador consolidado de crescimento (impulsionado pelo nível do CT do clube)
+  const ctBoost = Math.max(1, Math.min(1.6, trainingMultiplier));
+  const rawGrowth = ratingFactor + statsBonusFactor;
+  let growthMultiplier = Number(
+    (rawGrowth > 0 ? rawGrowth * ctBoost : rawGrowth).toFixed(2)
+  );
 
   // 3. Avaliação de condições especiais:
   const hasLowMinutes = matches < minMatchesForMinutes;
@@ -2798,10 +2804,20 @@ export function processSeasonEvolutionAndAging(params: {
       vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0.4;
   }
 
+  const getClubCtMultiplier = (club?: Club): number => {
+    const lvl = club?.facilities?.ctLevel ?? 1;
+    if (lvl >= 5) return 1.5;
+    if (lvl === 4) return 1.36;
+    if (lvl === 3) return 1.24;
+    if (lvl === 2) return 1.12;
+    return 1.0;
+  };
+
   const evolveSinglePlayer = (
     player: Player,
     clubRep: number,
-    division: ClubDivision
+    division: ClubDivision,
+    trainingMultiplier: number = 1
   ): {
     evolved: Player;
     report: PlayerEvolutionReportItem;
@@ -2826,6 +2842,7 @@ export function processSeasonEvolutionAndAging(params: {
       dynamicCeilingOvr: dynCeiling,
       isMidSeason: false,
       peerAverageScore: avgByGroup[grp] ?? 0.4,
+      trainingMultiplier,
       rng,
     });
 
@@ -2961,8 +2978,9 @@ export function processSeasonEvolutionAndAging(params: {
   };
 
   const userClub = clubMap.get(userClubId) || clubs[0];
+  const userCtMult = getClubCtMultiplier(userClub);
   const userEvoPairs = userSquad.map((p) =>
-    evolveSinglePlayer(p, userClub.reputation, userClub.division)
+    evolveSinglePlayer(p, userClub.reputation, userClub.division, userCtMult)
   );
   const retiredUserPlayers: RetiredPlayerReportItem[] = [];
   const survivingUserRaw: Player[] = [];
@@ -3145,10 +3163,20 @@ export function processMidSeasonEvolution(params: {
       vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0.4;
   }
 
+  const getMidCtMultiplier = (club?: Club): number => {
+    const lvl = club?.facilities?.ctLevel ?? 1;
+    if (lvl >= 5) return 1.5;
+    if (lvl === 4) return 1.36;
+    if (lvl === 3) return 1.24;
+    if (lvl === 2) return 1.12;
+    return 1.0;
+  };
+
   const evaluateMidSeasonPlayer = (
     player: Player,
     clubRep: number,
-    division: ClubDivision
+    division: ClubDivision,
+    trainingMultiplier: number = 1
   ): { evolved: Player; report: PlayerEvolutionReportItem } => {
     const oldOvr = calculatePlayerOverall(player.attributes, player.position);
     const oldAge = player.age;
@@ -3168,6 +3196,7 @@ export function processMidSeasonEvolution(params: {
       dynamicCeilingOvr: dynCeiling,
       isMidSeason: true,
       peerAverageScore: avgByGroup[grp] ?? 0.4,
+      trainingMultiplier,
       rng,
     });
 
@@ -3241,8 +3270,9 @@ export function processMidSeasonEvolution(params: {
   };
 
   const userClub = clubMap.get(userClubId) || clubs[0];
+  const userCtMult = getMidCtMultiplier(userClub);
   const userEvoPairs = userSquad.map((p) =>
-    evaluateMidSeasonPlayer(p, userClub.reputation, userClub.division)
+    evaluateMidSeasonPlayer(p, userClub.reputation, userClub.division, userCtMult)
   );
   const updatedUserSquad = userEvoPairs.map((pair) => pair.evolved);
   const userEvolutionReport = userEvoPairs.map((pair) => pair.report);
@@ -3319,6 +3349,7 @@ export interface PostMatchEvolutionInput {
   redCard?: boolean;
   clubReputation?: number;
   division?: ClubDivision;
+  trainingMultiplier?: number;
   rng?: () => number;
 }
 
@@ -3338,6 +3369,7 @@ export function applyPostMatchProbabilisticEvolution(
     redCard = false,
     clubReputation = 75,
     division = 'A',
+    trainingMultiplier = 1,
     rng = Math.random,
   } = input;
 
@@ -3414,7 +3446,8 @@ export function applyPostMatchProbabilisticEvolution(
   else if (effectiveScore >= 7.15) improveProb = 0.10;
   else if (effectiveScore >= 6.95) improveProb = 0.045;
 
-  improveProb = Math.min(0.45, improveProb * posMult * starBoost);
+  const safeTrainingMult = Math.max(1, Math.min(1.6, trainingMultiplier));
+  improveProb = Math.min(0.55, improveProb * posMult * starBoost * safeTrainingMult);
 
   if (improveProb > 0 && rng() < improveProb) {
     const maxCapOvr = Math.min(
